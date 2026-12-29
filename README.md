@@ -6,6 +6,16 @@ Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a De
 
 [Try input prediction](https://www.zhiyuanv.com/en/promptwake.html?utm_source=github#try) · [中文用法](#中文用法) · [Product directory](https://www.zhiyuanv.com/software.html?lang=en) · [English guide](packages/harness/README.md)
 
+## Try it in DeepSeek Harness
+
+Try a sample reply and check the suggested next step. Press Tab to accept it or keep typing to ignore it.
+
+[Try prompt completion](https://www.zhiyuanv.com/en/promptwake.html?utm_source=github_crosspromo&utm_medium=readme&utm_campaign=promptwake) · [Agent operations](https://www.zhiyuanv.com/en/deepseek-harness-agents-workflows.html?utm_source=github_crosspromo&utm_medium=readme&utm_campaign=promptwake)
+
+在示例回复下查看下一步建议，按 Tab 接受，或继续输入自己的内容。
+
+[体验输入补全](https://www.zhiyuanv.com/promptwake.html?utm_source=github_crosspromo&utm_medium=readme&utm_campaign=promptwake) · [智能体运维](https://www.zhiyuanv.com/deepseek-harness-agents-workflows.html?utm_source=github_crosspromo&utm_medium=readme&utm_campaign=promptwake)
+
 ## Install
 
 For DeepSeek Harness 0.4.0-rc.1. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.1/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.1.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
