@@ -2,10 +2,10 @@
   "name": "promptwake",
   "displayName": "Next Prompt & Tab Completion · PromptWake",
   "displayNameShort": "Next Prompt · PromptWake",
-  "displayNameZh": "提示词补全与追问建议 · PromptWake",
+  "displayNameZh": "提示词预测与Tab补全 · PromptWake",
   "displayNameMiniZh": "追问建议·PromptWake",
-  "description": "Next Prompt & Tab Completion: after a DeepSeek Harness reply, see one follow-up as ghost text. Match unfinished requests locally or opt into model-based prompt prediction. Tab fills an editable draft. Nothing sends automatically.",
-  "descriptionZh": "提示词补全与追问建议：DeepSeek Harness 回复后，空输入框用灰字显示一条下一步建议。本地匹配未完成任务并显示依据，也可选择当前模型开启下一句预测。按 Tab 填入可编辑草稿，不自动发送。",
+  "description": "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
+  "descriptionZh": "提示词预测与Tab补全：DeepSeek Harness 回复后，输入框用灰字提示下一步建议。本地提示词补全识别未完成任务，智能模式结合多轮对话做下一句预测。查看原文依据，按 Tab 采纳追问建议，可编辑，不自动发送。",
   "capabilities": [
     "Show one next prompt in the empty composer after a completed reply",
     "Match an unfinished request locally and show the matching line without an extra model call",
@@ -15,31 +15,33 @@
   "capabilitiesZh": [
     "回复结束后，在空输入框里显示一条灰色追问建议",
     "本地比对请求和回复，显示未完成事项的原文依据，无额外模型调用",
-    "按会话开启模型预测，结合多轮目标和最近修正，展示已核对的原文摘录",
+    "智能预测结合多轮目标和最近修正，明确任务本地命中，其余按需请求当前模型",
     "按 Tab 填入可编辑草稿，按 Esc 忽略，自己输入时保留新内容"
   ],
   "keywords": [
+    "提示词预测",
+    "Tab补全",
+    "next prompt",
+    "tab completion",
     "提示词补全",
     "追问建议",
     "下一句预测",
-    "输入预测",
-    "提示词预测",
+    "灰字提示",
+    "prompt prediction",
+    "follow-up suggestions",
+    "ghost text",
     "输入框补全",
+    "智能追问",
+    "输入预测",
     "下一步建议",
     "未完成任务",
     "提示词建议",
     "提示词生成",
     "对话续写",
-    "灰字提示",
     "下一句",
     "提示词",
-    "next prompt",
-    "tab completion",
-    "prompt prediction",
     "next prompt prediction",
     "prompt suggestions",
-    "ghost text",
-    "follow-up suggestions",
     "input prediction",
     "next message",
     "next reply",
@@ -51,7 +53,10 @@
     "dsh-plugin",
     "dsh-bundle"
   ],
-  "coreTerms": ["next", "prompt"],
+  "coreTerms": [
+    "next",
+    "prompt"
+  ],
   "githubTopics": [
     "next",
     "prompt",
@@ -64,7 +69,7 @@
     "ghost-text",
     "input-prediction",
     "follow-up-suggestions",
-    "next-message",
+    "prompt-completion",
     "deepseek",
     "deepseek-harness",
     "dsh",
@@ -74,10 +79,16 @@
     "local-first",
     "productivity"
   ],
-  "githubDescription": "Next Prompt & Tab Completion · PromptWake for DeepSeek Harness. Match unfinished tasks locally or opt into model suggestions. Tab fills a draft. 提示词补全与追问建议，在本地显示未完成任务的原文依据，按 Tab 填入草稿。",
-  "author": { "name": "Zhiyuan Vision", "email": "contact@zhiyuanv.com", "url": "https://zhiyuanv.com" },
+  "githubDescription": "Next Prompt & Tab Completion · PromptWake for DeepSeek Harness. Predict the next request from unfinished tasks, verify its source and press Tab to edit. 提示词预测与Tab补全，结合未完成任务给出追问建议，在输入框查看灰字提示。",
+  "author": {
+    "name": "Zhiyuan Vision",
+    "email": "contact@zhiyuanv.com",
+    "url": "https://zhiyuanv.com"
+  },
   "homepage": "https://www.zhiyuanv.com/promptwake.html",
   "repository": "https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake",
-  "packageNames": { "harness": "dsh-next-prompt-prediction-tab-completion-promptwake" },
+  "packageNames": {
+    "harness": "dsh-next-prompt-prediction-tab-completion-promptwake"
+  },
   "category": "productivity"
 }

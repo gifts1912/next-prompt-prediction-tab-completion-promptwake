@@ -1,6 +1,6 @@
 # Next Prompt & Tab Completion · PromptWake
 
-Next Prompt & Tab Completion: after a DeepSeek Harness reply, see one follow-up as ghost text. Match unfinished requests locally or opt into model-based prompt prediction. Tab fills an editable draft. Nothing sends automatically.
+Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.
 
 ![Next prompt filled with Tab in the Harness composer](assets/demo-promptwake-en.gif)
 
@@ -8,19 +8,27 @@ Next Prompt & Tab Completion: after a DeepSeek Harness reply, see one follow-up 
 
 ## Install
 
-For DeepSeek Harness 0.4.0-rc.1. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.3.1/dsh-next-prompt-prediction-tab-completion-promptwake-0.3.1.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
+For DeepSeek Harness 0.4.0-rc.1. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.0/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
 
 ```bash
-dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.3.1.tgz
+dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz
 ```
 
 For local Web use the Web profile instead.
 
 ```bash
-dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.3.1.tgz
+dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz
 ```
 
 Reopen the corresponding profile and find **Next prompt** above the composer. No command is added to the model. This third-party plugin is independent of DeepSeek.
+
+## Trial and lifetime membership
+
+Open **+** in the right sidebar and select **PromptWake** to try a sample, see the balance, unlock Pro or restore access. Both modes share 20 free accepts on this device. Only a successful draft insertion counts. Previews, dismissals, errors and examples are free. The membership window opens after the 20th insertion. Your draft stays editable and you can still send messages normally.
+
+Lifetime membership costs **¥9.9** once. It includes unlimited accepts with no renewal. Model usage is billed separately. Choose Restore and sign in with the original purchase account to recover access. Counts stay on the device. Purchase and restore use Zhiyuan Vision’s account service without sharing chat or draft text.
+
+[Sidebar demo](assets/guide-promptwake-en.gif) · [Product website](https://www.zhiyuanv.com/promptwake.html?lang=en&utm_source=github)
 
 ## Features
 
@@ -37,21 +45,31 @@ Ask the agent to fix login and run tests. If it replies “Fixed login. Remainin
 
 ## Configuration and privacy
 
-The switch starts off. Click once to open the choices, select Local or Model, and click the active switch to stop. Local makes no extra model request. Model can make one extra call per eligible turn with up to seven shortened user and assistant texts, each capped at 900 UTF-16 units. Plain text may contain private data. Avoid sensitive chats. Tool output blocks, reasoning blocks and file binaries are not forwarded by the plugin. Your host and provider's policies still apply.
+The switch starts off. Click once to open the choices, choose Local only or Smart prediction, and reopen to switch modes or turn off. Local makes no extra model request. Model can make one extra call per eligible turn with up to seven shortened user and assistant texts, each capped at 900 UTF-16 units. Plain text may contain private data. Avoid sensitive chats. Tool output blocks, reasoning blocks and file binaries are not forwarded by the plugin. Your host and provider's policies still apply.
 
 No suggestion? Check that the input and attachment queue are empty. Plan mode, a cancelled turn and a subagent conversation are skipped. The prediction may also be empty. Disable other composer placeholder extensions if they conflict.
 
 ## 中文用法
 
-### 提示词补全与追问建议 · PromptWake
+### 提示词预测与Tab补全 · PromptWake
 
-提示词补全与追问建议：DeepSeek Harness 回复后，空输入框用灰字显示一条下一步建议。本地匹配未完成任务并显示依据，也可选择当前模型开启下一句预测。按 Tab 填入可编辑草稿，不自动发送。
+提示词预测与Tab补全：DeepSeek Harness 回复后，输入框用灰字提示下一步建议。本地提示词补全识别未完成任务，智能模式结合多轮对话做下一句预测。查看原文依据，按 Tab 采纳追问建议，可编辑，不自动发送。
+
+[右侧入口动图](assets/guide-promptwake-zh.gif) · [产品官网](https://www.zhiyuanv.com/promptwake.html?utm_source=github)
+
+### 免费次数与终身会员
+
+在 DeepSeek Harness 右侧点「＋」，打开 **PromptWake**，即可练习 Tab 补全、查看剩余次数、开通终身会员或恢复购买。也可从输入框上方「提示词补全」进入会员中心。
+
+本机免费采纳 20 次，两种模式共用。按 Tab 或点击「填入草稿」成功后才计一次。预览、忽略、失败和示例均不计次。第 20 次填入的草稿会保留，随后显示会员窗口。关闭窗口后仍可正常输入和发送消息。
+
+终身会员一次性支付 **¥9.9**，不限采纳次数，不自动续费。智能预测涉及的模型费用另计。换设备后选择「恢复购买」，用原购买账号登录。计数保存在本机，购买和恢复通过智元视界会员服务完成，不向会员服务发送对话和草稿。
 
 ![在输入框中按 Tab 接受下一条建议](assets/demo-promptwake-zh.gif)
 
 [安装步骤](#install) · [中文指南](packages/harness/README.zh.md)
 
-打开输入框上方的「提示词补全」，点击「体验示例」即可查看匹配过程。选择「本地匹配」只比对当前请求和回答。推荐「模型预测」处理多轮追问，建议旁会展示核对过的原文摘录。启用后会将截短的对话文本交给当前模型服务商，每个符合条件的回合最多多调用一次，可能计费。请勿在敏感会话中启用。按 Esc 或直接输入可忽略，采纳后仍需自行发送。
+打开输入框上方的「提示词补全」，点击「体验示例」即可查看匹配过程。选择「仅本地匹配」只比对当前请求和回答。推荐「智能预测」处理多轮追问，建议旁会展示核对过的原文摘录。仅在需要时将截短的对话文本交给当前模型服务商，每个符合条件的回合最多多调用一次，可能计费。请勿在敏感会话中启用。按 Esc 或直接输入可忽略，采纳后仍需自行发送。
 
 ## Uninstall
 

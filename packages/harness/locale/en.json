@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Next Prompt & Tab Completion · PromptWake",
-    "description": "Next Prompt & Tab Completion: after a DeepSeek Harness reply, see one follow-up as ghost text. Match unfinished requests locally or opt into model-based prompt prediction. Tab fills an editable draft. Nothing sends automatically.",
+    "description": "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
     "detail": "README.md"
   }
 }

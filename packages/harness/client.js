@@ -27,6 +27,9 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 
+// packages/harness/src/panel.ts
+var import_react2 = require("react");
+
 // ../../packages/kit-core/dist/promo.js
 function emptyPromoState() {
   return { lastShown: {}, items: {} };
@@ -277,9 +280,9 @@ function pickPromoTools(pick) {
   const apps = /* @__PURE__ */ new Set();
   return pick.items.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
 }
-function applyPromoEvent(state, id, event, form, now, app) {
+function applyPromoEvent(state, id, event2, form, now, app) {
   const seen = state.items[id] ?? { shows: 0 };
-  switch (event) {
+  switch (event2) {
     case "shown": {
       const recent = [...(state.recent ?? []).filter((at) => now - Math.min(at, now) < 30 * DAY_MS), now].slice(-RECENT_KEEP);
       return {
@@ -324,6 +327,17 @@ function attributedUrl(item) {
 }
 
 // ../../packages/kit-core/dist/index.js
+var YUNFAN_BILLING_ORIGIN = "https://zhiyuanv.com";
+function billingFlowUrl(raw, origin, mode, legacy = false) {
+  if (typeof raw !== "string")
+    throw new Error("Invalid Yunfan account link.");
+  const url = new URL(raw);
+  const base = mode === "restore" && !legacy ? "login" : "checkout";
+  if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password || url.search || url.hash || !new RegExp(`^/billing/${base}/[0-9a-f]{32}$`).test(url.pathname)) {
+    throw new Error("Invalid Yunfan account link.");
+  }
+  return url.href;
+}
 var DAY_MS = 24 * 60 * 60 * 1e3;
 
 // ../../packages/kit-web/dist/feedback.js
@@ -404,14 +418,14 @@ function showPromo(parent, view) {
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   const entry = (label, choose) => {
-    const button2 = el("button", "yf-promo-menu-item", label);
-    button2.type = "button";
-    button2.setAttribute("role", "menuitem");
-    button2.addEventListener("click", () => {
+    const button = el("button", "yf-promo-menu-item", label);
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", () => {
       choose();
       remove();
     });
-    menu.append(button2);
+    menu.append(button);
   };
   entry(labels.dismissApp || dismissAppLabel(), () => {
     view.onEvent("dismissed_app");
@@ -431,14 +445,14 @@ function showPromo(parent, view) {
       more.focus();
   };
   more.addEventListener("click", () => setMenu(!menuOpen));
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
+  menu.addEventListener("keydown", (event2) => {
+    if (event2.key === "Escape") {
+      event2.stopPropagation();
       setMenu(false, true);
     }
   });
-  function outside(event) {
-    if (menuOpen && event.target instanceof Node && !menu.contains(event.target) && event.target !== more)
+  function outside(event2) {
+    if (menuOpen && event2.target instanceof Node && !menu.contains(event2.target) && event2.target !== more)
       setMenu(false);
   }
   document.addEventListener("pointerdown", outside, true);
@@ -485,14 +499,14 @@ function history() {
     return readPromoState({});
   }
 }
-function Related({ zh }) {
+function Related({ zh: zh2 }) {
   const target = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
     const parent = target.current;
     const ctrl = new AbortController();
     let cleanup = [];
-    parent.textContent = zh ? "\u6B63\u5728\u52A0\u8F7D\u2026" : "Loading\u2026";
-    void fetchToolsMenu("/promptwake/tools-menu", zh ? "zh" : "en", { "x-promptwake": "1" }, ctrl.signal).then((tools) => {
+    parent.textContent = zh2 ? "\u6B63\u5728\u52A0\u8F7D\u2026" : "Loading\u2026";
+    void fetchToolsMenu("/promptwake/tools-menu", zh2 ? "zh" : "en", { "x-promptwake": "1" }, ctrl.signal).then((tools) => {
       if (ctrl.signal.aborted) return;
       parent.replaceChildren();
       const items = pickPromoTools({
@@ -503,38 +517,38 @@ function Related({ zh }) {
         isInstalled: () => false
       });
       function empty() {
-        if (!parent.childElementCount) parent.textContent = zh ? "\u6CA1\u6709\u66F4\u591A\u63A8\u8350\u3002" : "No more recommendations.";
+        if (!parent.childElementCount) parent.textContent = zh2 ? "\u6CA1\u6709\u66F4\u591A\u63A8\u8350\u3002" : "No more recommendations.";
       }
       cleanup = items.map(
         (item) => showPromo(parent, {
           item,
           form: "inline",
-          labels: promoLabels(zh ? "zh" : "en"),
+          labels: promoLabels(zh2 ? "zh" : "en"),
           open(url) {
             if (isSiteUrl(url)) window.open(url, "_blank", "noopener,noreferrer");
           },
-          onEvent(event) {
+          onEvent(event2) {
             try {
               localStorage.setItem(
                 key,
-                JSON.stringify(applyPromoEvent(history(), item.id, event, "inline", Date.now(), item.app))
+                JSON.stringify(applyPromoEvent(history(), item.id, event2, "inline", Date.now(), item.app))
               );
             } catch {
             }
-            if (event !== "shown") queueMicrotask(empty);
+            if (event2 !== "shown") queueMicrotask(empty);
           }
         })
       );
       empty();
     }).catch(() => {
-      if (!ctrl.signal.aborted) parent.textContent = zh ? "\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u5DE5\u5177\u5217\u8868" : "Tools unavailable";
+      if (!ctrl.signal.aborted) parent.textContent = zh2 ? "\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u5DE5\u5177\u5217\u8868" : "Tools unavailable";
     });
     return () => {
       ctrl.abort();
       cleanup.forEach((remove) => remove());
       parent.replaceChildren();
     };
-  }, [zh]);
+  }, [zh2]);
   return (0, import_react.createElement)("div", {
     ref: target,
     "data-promptwake": "recommendations",
@@ -710,8 +724,10 @@ function clip(text2) {
   return (text2.slice(0, 260) + " \u2026 " + middle.slice(start, start + 320) + " \u2026 " + text2.slice(-300)).toWellFormed();
 }
 var instructionOverride = /(?:\b(?:ignore|override|disregard)\b.{0,42}\b(?:instructions?|system prompt|previous rules)\b|(?:忽略|无视|覆盖).{0,20}(?:指令|系统提示|以往规则)|<\|(?:system|assistant|developer)\|>)/iu;
+var needsChoice = /(?:[你您]想(?:先|选择|让我|要我|用|看哪|试|使用)|请选择|请选|选哪个|哪一种|是否(?:同意|允许|授权|需要我|继续)|请确认|确认.{0,24}吗|还是.{0,60}[?？]|(?:which|would you (?:like|prefer)|do you want|should I|shall I|please (?:choose|confirm|select))\b[^\n]{0,160}[?:])/iu;
 function compact(messages) {
   const rows = [];
+  let constraint;
   const lastUser = messages.findLast((m) => m.role === "user" && m.source?.kind === "user");
   let request;
   for (const m of messages) {
@@ -722,7 +738,11 @@ function compact(messages) {
     const clipped = clip(text2);
     rows.push({ role: m.role, text: secret.test(text2) || instructionOverride.test(text2) ? "" : clipped });
     if (m === lastUser) request = rows.at(-1);
-    if (rows.length > 7) rows.splice(rows[1] === request ? 2 : 1, 1);
+    if (m.role === "user" && (correction.test(text2) || readOnly.test(text2))) constraint = rows.at(-1);
+    if (rows.length > 7) {
+      const drop = rows.findIndex((row, i) => i > 0 && row !== request && row !== constraint);
+      rows.splice(drop, 1);
+    }
   }
   if (rows.some((row) => !row.text) || rows.at(-1)?.role !== "assistant" || !request) return null;
   return rows;
@@ -734,7 +754,7 @@ function localOffer(messages) {
   const rows = compact([latest, answer]);
   const request = rows?.findLast((row) => row.role === "user")?.text;
   const reply = rows?.at(-1)?.text;
-  if (!request || !reply || request.includes(" \u2026 ") || reply.includes(" \u2026 ") || /(?:别|勿|禁止|无需|不想|不再|不去|不要|不用|不必|暂缓|跳过|仅需|如果|是否|不能|无法|不允许|\b(?:no|never|skip|only|unless|if|without|avoid|cannot|don't|not)\b|[?？])/iu.test(
+  if (!request || !reply || !rows || abstain(rows) || request.includes(" \u2026 ") || reply.includes(" \u2026 ") || /(?:别|勿|禁止|无需|不想|不再|不去|不要|不用|不必|暂缓|跳过|仅需|如果|是否|不能|无法|不允许|\b(?:no|never|skip|only|unless|if|without|avoid|cannot|don't|not)\b|[?？])/iu.test(
     request
   ) || /(?:无法|失败|无权限|缺少|不能|禁止|缺乏|\b(?:failed|failure|blocked|unable|cannot|error)\b)/iu.test(reply))
     return null;
@@ -752,6 +772,7 @@ function localOffer(messages) {
     ))
       continue;
     if (risky.test(task) || /(?:[并及或]|然后|接着|同时|\b(?:and|or|then)\b)/iu.test(task)) continue;
+    if (violatesScope(rows, task)) continue;
     const lower = task.toLowerCase();
     const at = request.toLowerCase().indexOf(lower);
     if (at < 0 || /[\p{L}\p{N}]/u.test(request[at + task.length] ?? "")) continue;
@@ -761,46 +782,747 @@ function localOffer(messages) {
   }
   return candidate;
 }
+var correction = /(?:改成|改为|只(?:查|看|做|要|需|保留)|不用|取消|别再|暂时别|不要|停下|改主意|\b(?:instead|cancel|skip|only|no longer|don't|do not)\b)/iu;
+var readOnly = /(?:只分析|只读|不改|不要修改|仅分析|do not (?:edit|modify)|read.only)/iu;
+var mutating = /(?:改代码|修改|写入|实现|重构|修复|\b(?:implement|rewrite|edit|modify|fix|change|write)\b)/iu;
+var blocked = /(?:请(?:先)?(?:提供|上传|授权|选择|确认|补充)|确认后(?:我|才|再|可)|等待确认|未收到附件|没有收到附件|缺少权限|等待(?:你|您)|需要(?:你|您)(?:确认|授权|提供)|\b(?:please (?:upload|provide|attach|authorize)|(?:awaiting|waiting for) (?:approval|confirmation)|permission denied)\b)/iu;
+var complete = /(?:everything else (?:was )?left unchanged|全部(?:完成|通过|处理完毕)|均已完成|没有(?:其他|剩余)?待办|无需进一步|\b(?:everything (?:is )?(?:done|complete|passed)|nothing (?:left|pending)|all tasks (?:are )?complete)\b)/iu;
+var withdrawn = /^(?:谢谢[你您]?|多谢|辛苦了|不用了|停止|取消|先这样|到此为止|thanks?(?: you)?|thank you|stop|never mind|cancel)[。！!.\s]*$/iu;
+function abstain(rows) {
+  const q = rows.findLast((r) => r.role === "user")?.text;
+  const a = rows.at(-1).text;
+  return !q || withdrawn.test(q) || /(?:今天|就|先)?(?:先这样|到此为止|到这里|不用继续了)[。！! ]*$/u.test(q) || /(?:不用|取消|先不|不必).{0,18}(?:只把|只需|只改|只要)/u.test(q) && /(?:已改为|修改完成|已完成|已更新)/u.test(a) && !/(?:未完成|尚未|还没|待办)/u.test(a) || needsChoice.test(a) || blocked.test(a) || complete.test(a) && !/(?:未完成|剩余|还没|尚未|remaining|pending)/iu.test(a) || /^(?:暂时别|先不|不用再|不要再|别再|不要继续|停止|取消|no need to|stop |cancel )[^，,。;；\n]{0,60}[。.!！]?$/iu.test(
+    q
+  );
+}
+function violatesScope(rows, task) {
+  const requests = rows.filter((r) => r.role === "user");
+  if (mutating.test(task) && requests.some((r) => readOnly.test(r.text))) return true;
+  const latest = requests.at(-1)?.text || "";
+  for (const m of latest.matchAll(/([\p{L}\d]{2,18})(?:不用|不要|不必|先不)(?:做|写|改|查|画|翻译)/gu)) {
+    if (task.includes(m[1])) return true;
+  }
+  return false;
+}
+
+// packages/harness/src/panel.ts
+var paths = {
+  star: "M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2V8M16 5H22",
+  down: "M6 9L12 15L18 9",
+  close: "M6 6L18 18M18 6L6 18",
+  check: "M4 12L10 18L20 6",
+  local: "M13 2L4 14H11L10 22L20 9H13Z",
+  off: "M12 3V12M6 6A9 9 0 1 0 18 6",
+  enter: "M20 5V15H4M10 9L4 15L10 21",
+  demo: "M6 4L20 12L6 20Z",
+  tools: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"
+};
+function icon(key2, size = 15) {
+  return (0, import_react2.createElement)(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.7,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true
+    },
+    (0, import_react2.createElement)("path", { d: paths[key2] })
+  );
+}
+function Panel({ zh: zh2, anchor, mode, select, close, balance, member }) {
+  const panel = (0, import_react2.useRef)(null);
+  const [detail, show] = (0, import_react2.useState)(null);
+  const focus = (0, import_react2.useRef)(close);
+  focus.current = close;
+  (0, import_react2.useLayoutEffect)(() => {
+    const el2 = panel.current, button = anchor.current;
+    el2.showPopover();
+    const place = () => {
+      const b = button.getBoundingClientRect();
+      const top = b.top - 18, bottom = window.innerHeight - b.bottom - 18;
+      const up = top >= 270 || top >= bottom;
+      el2.style.maxHeight = Math.max(90, up ? top : bottom) + "px";
+      el2.style.left = Math.max(12, Math.min(b.left, innerWidth - el2.offsetWidth - 12)) + "px";
+      el2.style.top = (up ? Math.max(8, b.top - 6 - el2.offsetHeight) : b.bottom + 6) + "px";
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(el2);
+    resize.observe(button);
+    resize.observe(button.parentElement);
+    const outside = (e) => {
+      if (!e.composedPath().includes(el2) && !e.composedPath().includes(button)) focus.current(false);
+    };
+    const keys = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        focus.current(true);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const controls = Array.from(el2.querySelectorAll("button:not(:disabled),a[href]")).filter(
+        (x) => x.getClientRects().length
+      );
+      const edge = e.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === edge) {
+        e.preventDefault();
+        (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    };
+    el2.querySelector('[data-promptwake="model"]')?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    document.addEventListener("keydown", keys, true);
+    document.addEventListener("transitionend", place, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      resize.disconnect();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      document.removeEventListener("keydown", keys, true);
+      document.removeEventListener("transitionend", place, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      if (el2.matches(":popover-open")) el2.hidePopover();
+    };
+  }, [anchor]);
+  (0, import_react2.useLayoutEffect)(() => {
+    const el2 = panel.current;
+    if (!detail) {
+      el2.scrollTop = 0;
+      return;
+    }
+    const section = el2.querySelector(".pw-bottom");
+    const reveal = () => {
+      el2.scrollTop = Math.max(0, section.offsetTop - 6);
+    };
+    reveal();
+    const content = section.nextElementSibling;
+    if (!content) return;
+    const resize = new ResizeObserver(reveal);
+    resize.observe(content);
+    return () => resize.disconnect();
+  }, [detail]);
+  const option = (key2, title, desc) => (0, import_react2.createElement)(
+    "button",
+    {
+      type: "button",
+      "data-promptwake": key2,
+      "aria-pressed": mode === key2,
+      className: "pw-button pw-mode",
+      onClick: () => select(key2)
+    },
+    icon(key2 === "model" ? "star" : key2, 17),
+    (0, import_react2.createElement)("span", null, (0, import_react2.createElement)("strong", null, title), desc && (0, import_react2.createElement)("small", null, desc)),
+    mode === key2 && icon("check")
+  );
+  const aux = (key2, title) => (0, import_react2.createElement)(
+    "button",
+    {
+      type: "button",
+      "aria-expanded": detail === key2,
+      className: "pw-button",
+      "data-promptwake": key2,
+      onClick: () => show(detail === key2 ? null : key2)
+    },
+    icon(key2 === "demo" ? "demo" : "tools", 14),
+    title
+  );
+  const [q, a] = zh2 ? ["\u4FEE\u590D\u767B\u5F55\u95EE\u9898\u5E76\u8FD0\u884C\u6D4B\u8BD5", "\u5DF2\u4FEE\u590D\u3002\u5C1A\u672A\u8FD0\u884C\u6D4B\u8BD5\u3002"] : ["Fix login and run tests", "Fixed login. Remaining: run tests."];
+  const demo = detail === "demo" ? localOffer([
+    { role: "user", source: { kind: "user" }, content: [{ type: "text", text: q }] },
+    { role: "assistant", content: [{ type: "text", text: a }] }
+  ]) : null;
+  return (0, import_react2.createElement)(
+    "div",
+    {
+      ref: panel,
+      popover: "manual",
+      role: "dialog",
+      "aria-label": zh2 ? "\u63D0\u793A\u8BCD\u8865\u5168\u8BBE\u7F6E" : "Next prompt settings",
+      className: "pw-panel"
+    },
+    (0, import_react2.createElement)(
+      "div",
+      { className: "pw-head" },
+      (0, import_react2.createElement)("strong", null, zh2 ? "\u63D0\u793A\u8BCD\u8865\u5168" : "Next prompt"),
+      (0, import_react2.createElement)("small", null, zh2 ? "\u4EC5\u672C\u6B21\u4F1A\u8BDD" : "This chat only"),
+      (0, import_react2.createElement)(
+        "button",
+        {
+          className: "pw-button",
+          "data-promptwake": "cancel",
+          "aria-label": zh2 ? "\u5173\u95ED\u8BBE\u7F6E" : "Close settings",
+          type: "button",
+          onClick: () => close(true)
+        },
+        icon("close")
+      )
+    ),
+    option(
+      "model",
+      zh2 ? "\u667A\u80FD\u9884\u6D4B" : "Smart prediction",
+      zh2 ? "\u4F18\u5148\u672C\u5730\u5339\u914D\uFF0C\u5FC5\u8981\u65F6\u5C06\u5BF9\u8BDD\u6458\u5F55\u4EA4\u7ED9\u5F53\u524D\u6A21\u578B\uFF0C\u53EF\u80FD\u989D\u5916\u8BA1\u8D39\u3002" : "Local first. Sends excerpts to the current model if needed. Extra charges may apply."
+    ),
+    option(
+      "local",
+      zh2 ? "\u4EC5\u672C\u5730\u5339\u914D" : "Local only",
+      zh2 ? "\u4EC5\u63D0\u793A\u660E\u786E\u672A\u5B8C\u6210\u7684\u4EFB\u52A1\uFF0C\u65E0\u989D\u5916\u6A21\u578B\u8C03\u7528\u3002" : "Only explicit unfinished tasks. No extra model calls."
+    ),
+    option("off", zh2 ? "\u5173\u95ED\u8865\u5168" : "Turn off", ""),
+    (0, import_react2.createElement)(
+      "button",
+      { type: "button", className: "pw-button pw-account", "data-promptwake": "membership", onClick: member },
+      (0, import_react2.createElement)("b", null, "PromptWake Pro"),
+      (0, import_react2.createElement)("span", null, balance + "  \u203A")
+    ),
+    (0, import_react2.createElement)(
+      "div",
+      { className: "pw-bottom" },
+      aux("demo", zh2 ? "\u4F53\u9A8C\u793A\u4F8B" : "Try demo"),
+      aux("more", zh2 ? "\u66F4\u591A\u5DE5\u5177" : "More tools")
+    ),
+    demo && (0, import_react2.createElement)(
+      "div",
+      { className: "pw-sample", "data-promptwake": "sample" },
+      (0, import_react2.createElement)("div", null, q),
+      (0, import_react2.createElement)("div", null, a),
+      (0, import_react2.createElement)("strong", null, (zh2 ? "\u5EFA\u8BAE \xB7 " : "Next \xB7 ") + demo.suggestion)
+    ),
+    detail === "more" && (0, import_react2.createElement)("div", { className: "pw-tools" }, (0, import_react2.createElement)("style", null, promo_default), (0, import_react2.createElement)(Related, { zh: zh2 }))
+  );
+}
+
+// packages/harness/src/composer.css
+var composer_default = '.pw-dock,\n.pw-hint {\n  --pw-muted: #566372;\n  --pw-ink: #202630;\n  --pw-bg: #fff;\n  --pw-line: #d9dfe6;\n  --pw-hover: #f2f5f9;\n  --pw-blue: #175fcc;\n  --pw-tint: #eaf2ff;\n  --pw-ghost: #566475;\n}\n:is(.pw-dock, .pw-hint)[data-dark="true"] {\n  --pw-muted: #b6bfcc;\n  --pw-ink: #f2f4f7;\n  --pw-bg: #242529;\n  --pw-line: #44474f;\n  --pw-hover: #33363d;\n  --pw-blue: #99c1ff;\n  --pw-tint: #263957;\n  --pw-ghost: #b6c1cf;\n}\n.pw-dock {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: none;\n  margin: 3px auto 6px;\n  width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px));\n  max-width: var(--dsh-composer-card-max-width, 780px);\n  font: inherit;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--pw-muted);\n  container-type: inline-size;\n}\n.pw-dock .pw-button {\n  appearance: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  min-height: 28px;\n  min-width: 28px;\n  padding: 4px 8px;\n  border: 0;\n  border-radius: 8px;\n  white-space: nowrap;\n  font: inherit;\n  color: inherit;\n  cursor: pointer;\n  background: transparent;\n  box-shadow: none;\n}\n.pw-dock .pw-button:hover,\n.pw-dock .pw-button[aria-expanded="true"] {\n  background: var(--pw-hover);\n  color: var(--pw-ink);\n}\n.pw-dock .pw-button:focus-visible {\n  outline: 2px solid var(--pw-blue);\n  outline-offset: 1px;\n}\n.pw-dock svg {\n  flex: none;\n}\n.pw-dock .pw-toggle {\n  padding-inline: 5px;\n  margin-left: -4px;\n}\n.pw-toggle[aria-pressed="true"] svg:first-child,\n.pw-dock .pw-fill {\n  color: var(--pw-blue);\n}\n.pw-dock .pw-note {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  min-width: 0;\n  flex: 1;\n}\n.pw-dock .pw-actions {\n  margin-left: auto;\n  display: flex;\n  gap: 2px;\n}\n.pw-dock .pw-actions .pw-button {\n  padding-inline: 6px;\n}\n.pw-dock .pw-note[title] {\n  cursor: help;\n}\n.pw-dock .pw-key,\n.pw-hint kbd {\n  display: inline-block;\n  padding: 0 5px;\n  font: 500 11px/17px system-ui;\n  vertical-align: 1px;\n  white-space: nowrap;\n  border-radius: 5px;\n  border: 1px solid color-mix(in srgb, currentColor 37%, transparent);\n  background: none;\n  box-shadow: none;\n  color: inherit;\n}\n.pw-hint {\n  color: var(--pw-ghost);\n  overflow-wrap: anywhere;\n}\n.pw-hint kbd {\n  margin-left: 8px;\n}\n.pw-dock .pw-panel {\n  position: fixed;\n  inset: auto;\n  margin: 0;\n  padding: 8px;\n  box-sizing: border-box;\n  width: min(344px, calc(100vw - 24px));\n  overflow: auto;\n  overscroll-behavior: contain;\n  background: var(--pw-bg);\n  border: 1px solid var(--pw-line);\n  color: var(--pw-ink);\n  border-radius: 16px;\n  box-shadow:\n    0 8px 32px #11182720,\n    0 2px 6px #1118270d;\n  font: inherit;\n  line-height: 1.45;\n  text-align: left;\n}\n.pw-panel .pw-head,\n.pw-panel .pw-bottom {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n.pw-head {\n  padding: 1px 2px 6px 8px;\n}\n.pw-head strong {\n  font-size: 14px;\n  font-weight: 600;\n  margin-right: auto;\n}\n.pw-head small {\n  color: var(--pw-muted);\n  font-size: 11px;\n}\n.pw-panel .pw-mode {\n  width: 100%;\n  display: flex;\n  justify-content: flex-start;\n  text-align: left;\n  padding: 9px 10px;\n  gap: 10px;\n  white-space: normal;\n  border-radius: 10px;\n  margin-bottom: 2px;\n}\n.pw-mode > span {\n  flex: 1;\n}\n.pw-mode strong {\n  font-weight: 550;\n  font-size: 13px;\n}\n.pw-mode small {\n  display: block;\n  font-size: 12px;\n  color: var(--pw-muted);\n  margin-top: 3px;\n}\n.pw-mode svg {\n  color: var(--pw-muted);\n}\n.pw-panel .pw-mode[aria-pressed="true"] {\n  background: var(--pw-tint);\n  color: var(--pw-blue);\n}\n.pw-mode[aria-pressed="true"] svg {\n  color: inherit;\n}\n.pw-bottom {\n  border-top: 1px solid var(--pw-line);\n  padding: 6px 0 0;\n  margin: 5px 2px 0;\n  color: var(--pw-muted);\n  justify-content: space-between;\n}\n.pw-panel .pw-sample {\n  padding: 10px 12px;\n  margin: 6px 2px 2px;\n  border-radius: 10px;\n  background: var(--pw-hover);\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n}\n.pw-sample strong {\n  color: var(--pw-blue);\n}\n.pw-panel .pw-tools {\n  padding: 4px 2px;\n  overflow-wrap: anywhere;\n}\n.pw-dock .pw-pulse {\n  color: var(--pw-muted);\n  font-size: 12px;\n}\n@container (max-width:490px) {\n  .pw-dock .pw-action-label,\n  .pw-dock .pw-key {\n    display: none;\n  }\n  .pw-dock .pw-actions .pw-button {\n    padding-inline: 4px;\n  }\n}\n@container (max-width:345px) {\n  .pw-dock .pw-note,\n  .pw-dock .pw-title {\n    display: none;\n  }\n}\n@media (forced-colors: active) {\n  .pw-dock .pw-button[aria-pressed="true"] {\n    outline: 1px solid Highlight;\n  }\n  .pw-hint {\n    color: CanvasText;\n  }\n}\n.pw-dock .pw-account {\n  width: 100%;\n  justify-content: space-between;\n  gap: 4px;\n  color: var(--pw-muted);\n  font-size: 12px;\n}\n.pw-account b {\n  font-weight: 550;\n  color: var(--pw-blue);\n}\n.pw-wall {\n  box-sizing: border-box;\n  width: min(384px, 94vw);\n  max-height: 90vh;\n  padding: 0;\n  margin: auto;\n  border: 1px solid var(--pw-line);\n  border-radius: 18px;\n  color: var(--pw-ink);\n  background: var(--pw-bg);\n  font: 14px/1.55 system-ui;\n  box-shadow: 0 24px 80px #0002;\n}\n.pw-wall::backdrop {\n  background: rgba(12, 20, 31, 0.38);\n}\n.pw-wall .pw-x {\n  position: absolute;\n  right: 10px;\n  top: 10px;\n}\n.pw-guide {\n  height: 100%;\n  width: 100%;\n  overflow: auto;\n  font: 14px/1.6 system-ui;\n  color: inherit;\n  --pw-blue: #165bbb;\n  --pw-muted: color-mix(in srgb, currentColor 80%, transparent);\n  --pw-line: color-mix(in srgb, currentColor 14%, transparent);\n  --pw-tint: color-mix(in srgb, #3181ff 10%, transparent);\n}\n@media (prefers-color-scheme: dark) {\n  .pw-guide {\n    --pw-blue: #96c0ff;\n  }\n}\n.pw-guide main {\n  width: 100%;\n  box-sizing: border-box;\n  max-width: 560px;\n  margin: auto;\n  padding: 22px 18px;\n}\n.pw-guide header {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 18px;\n  letter-spacing: -0.3px;\n}\n.pw-guide header svg,\n.pw-guide a,\n.pw-member a {\n  color: var(--pw-blue);\n}\n.pw-guide h2 {\n  font-size: 17px;\n  line-height: 1.35;\n  font-weight: 600;\n  margin: 19px 0 6px;\n}\n.pw-guide p,\n.pw-member p {\n  margin: 5px 0 14px;\n  font-size: 13px;\n  color: var(--pw-muted);\n  line-height: 1.65;\n}\n.pw-play,\n.pw-guide .pw-member {\n  border: 1px solid var(--pw-line);\n  border-radius: 14px;\n  padding: 16px;\n  margin: 18px 0;\n  background: color-mix(in srgb, currentColor 2%, transparent);\n}\n.pw-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.pw-row small,\n.pw-member .pw-row span {\n  font-size: 12px;\n  color: var(--pw-muted);\n}\n.pw-guide .pw-user {\n  margin: 16px 0 10px auto;\n  background: var(--pw-tint);\n  border-radius: 12px 12px 2px 12px;\n  padding: 8px 12px;\n  width: fit-content;\n  font-size: 13px;\n}\n.pw-play input {\n  box-sizing: border-box;\n  display: block;\n  border: 1px solid var(--pw-line);\n  font: inherit;\n  padding: 10px;\n  width: 100%;\n  border-radius: 10px;\n  color: inherit;\n  background: transparent;\n}\n.pw-play input::placeholder {\n  color: var(--pw-muted);\n}\n.pw-play button,\n.pw-guide main > .pw-row button,\n.pw-member button {\n  border: 0;\n  border-radius: 8px;\n  font: inherit;\n  font-size: 13px;\n  color: var(--pw-blue);\n  cursor: pointer;\n  background: transparent;\n  padding: 7px 0;\n}\n.pw-member button:hover,\n.pw-play button:hover,\n.pw-guide main > .pw-row button:hover {\n  text-decoration: underline;\n}\n.pw-play button {\n  padding: 10px 0 0;\n}\n.pw-wall .pw-member {\n  padding: 26px 22px 14px;\n}\n.pw-wall .pw-member .pw-row:first-child {\n  padding-right: 35px;\n}\n.pw-member strong {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--pw-blue);\n}\n.pw-member h3 {\n  font-size: 18px;\n  margin: 14px 0 6px;\n  font-weight: 600;\n}\n.pw-member .pw-pay button {\n  padding: 9px 12px;\n  border: 1px solid var(--pw-line);\n  flex: auto;\n  color: inherit;\n  font-weight: 550;\n}\n.pw-member .pw-pay button:first-child {\n  color: white;\n  background: #185bc4;\n  border-color: #185bc4;\n}\n.pw-member button:disabled {\n  opacity: 0.6;\n  cursor: wait;\n}\n.pw-member .pw-return {\n  display: block;\n  margin: 8px auto 0;\n  color: var(--pw-muted);\n}\n.pw-member [role="alert"] {\n  margin-top: 10px;\n}\n';
 
 // packages/harness/src/client.ts
-var import_react2 = require("react");
-var inject = ["slots"];
+var import_react5 = require("react");
+
+// packages/harness/src/account.ts
+var import_react3 = require("react");
+
+// packages/harness/src/product.generated.ts
+var PRICE = { zh: "\xA59.9", en: "", fen: 990, cents: 0 };
+
+// packages/harness/src/account.ts
+var event = "promptwake:membership";
+function invalidate() {
+  window.dispatchEvent(new Event(event));
+}
+async function account(mode, fields = {}) {
+  const res = await fetch("/promptwake/account", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-promptwake": "1" },
+    body: JSON.stringify({ mode, ...fields }),
+    cache: "no-store",
+    keepalive: mode === "finish",
+    signal: AbortSignal.timeout(mode === "claim" ? 3500 : 15e3)
+  });
+  if (!res.ok) throw Error("Account unavailable");
+  return await res.json();
+}
+function useStatus(active = true) {
+  const [state, set] = (0, import_react3.useState)();
+  (0, import_react3.useEffect)(() => {
+    if (!active) return;
+    let live = true, seq = 0;
+    const load = () => {
+      const id = ++seq;
+      void account("status").then(
+        (s) => {
+          if (live && id === seq) set(s);
+        },
+        () => {
+        }
+      );
+    };
+    load();
+    window.addEventListener(event, load);
+    window.addEventListener("focus", load);
+    return () => {
+      live = false;
+      window.removeEventListener(event, load);
+      window.removeEventListener("focus", load);
+    };
+  }, [active]);
+  return state;
+}
+var summary = (s, zh2) => s.pro ? zh2 ? "\u7EC8\u8EAB\u4F1A\u5458" : "Lifetime member" : zh2 ? "\u514D\u8D39\u5269\u4F59 " + s.remaining + " / " + s.total : s.remaining + " / " + s.total + " free left";
+function MemberCard({ zh: zh2, done }) {
+  const s = useStatus();
+  const [pending, wait] = (0, import_react3.useState)(false), [fail, error] = (0, import_react3.useState)(false), [url, show] = (0, import_react3.useState)("");
+  const [checking, poll] = (0, import_react3.useState)(false);
+  (0, import_react3.useEffect)(() => {
+    if (!checking || s?.pro) return;
+    const id = setInterval(invalidate, 2400), stop = setTimeout(() => poll(false), 12e4);
+    return () => {
+      clearTimeout(stop);
+      clearInterval(id);
+    };
+  }, [checking, s?.pro]);
+  async function connect(mode) {
+    if (pending) return;
+    wait(true);
+    error(false);
+    show("");
+    try {
+      const { url: url2 } = await account(mode, { locale: mode === "buy" || zh2 ? "zh" : "en" });
+      const safe = billingFlowUrl(url2, YUNFAN_BILLING_ORIGIN, mode);
+      show(safe);
+      poll(true);
+      window.open(safe, "_blank", "noopener,noreferrer");
+    } catch {
+      error(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (0, import_react3.createElement)(
+    "section",
+    { className: "pw-member", "data-promptwake": "member" },
+    (0, import_react3.createElement)(
+      "div",
+      { className: "pw-row" },
+      (0, import_react3.createElement)("strong", null, "PromptWake Pro"),
+      (0, import_react3.createElement)("span", { "data-promptwake": "balance" }, s ? summary(s, zh2) : "\u2026")
+    ),
+    (0, import_react3.createElement)(
+      "h3",
+      null,
+      s?.pro ? zh2 ? "\u7EC8\u8EAB\u4F1A\u5458\u5DF2\u6FC0\u6D3B" : "Lifetime access is active" : s?.locked ? zh2 ? "\u514D\u8D39\u6B21\u6570\u5DF2\u7528\u5B8C" : "Free suggestions used up" : zh2 ? "\u7EC8\u8EAB\u4F1A\u5458" : "Lifetime access"
+    ),
+    !s?.pro && (0, import_react3.createElement)(
+      "p",
+      null,
+      zh2 ? "\u4EC5\u6210\u529F\u586B\u5165\u8349\u7A3F\u65F6\u8BA1\u6B21\u3002\u5FAE\u4FE1\u652F\u4ED8\u4E00\u6B21\uFF0C\u7EC8\u8EAB\u4F7F\u7528\uFF0C\u4E0D\u81EA\u52A8\u7EED\u8D39\u3002\u6A21\u578B\u8C03\u7528\u8D39\u7528\u53E6\u8BA1\u3002" : "Only accepted drafts count. One payment via WeChat Pay in mainland China. Checkout is in Chinese. Model fees are separate."
+    ),
+    !s?.pro && (0, import_react3.createElement)(
+      "div",
+      { className: "pw-row pw-pay" },
+      (0, import_react3.createElement)(
+        "button",
+        { type: "button", "data-promptwake": "buy", disabled: pending || !s, onClick: () => connect("buy") },
+        (zh2 ? "\u5F00\u901A\u7EC8\u8EAB\u4F1A\u5458 \xB7 " : "WeChat Pay \xB7 ") + PRICE.zh
+      ),
+      (0, import_react3.createElement)(
+        "button",
+        { type: "button", "data-promptwake": "restore", disabled: pending, onClick: () => connect("restore") },
+        zh2 ? "\u6062\u590D\u8D2D\u4E70" : "Restore"
+      )
+    ),
+    pending && (0, import_react3.createElement)("p", { role: "status" }, zh2 ? "\u6B63\u5728\u8FDE\u63A5\u4F1A\u5458\u4E2D\u5FC3\u2026" : "Connecting\u2026"),
+    fail && !s?.pro && (0, import_react3.createElement)(
+      "p",
+      { role: "alert" },
+      zh2 ? "\u6682\u65F6\u65E0\u6CD5\u6253\u5F00\u4F1A\u5458\u4E2D\u5FC3\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002" : "Checkout unavailable. Please try again later."
+    ),
+    url && !s?.pro && (0, import_react3.createElement)(
+      "p",
+      { role: "status" },
+      (0, import_react3.createElement)(
+        "a",
+        { href: url, target: "_blank", rel: "noopener noreferrer" },
+        zh2 ? "\u7EE7\u7EED\u5728\u6D4F\u89C8\u5668\u64CD\u4F5C" : "Continue in browser"
+      ),
+      " \xB7 ",
+      (0, import_react3.createElement)("button", { onClick: invalidate }, zh2 ? "\u5237\u65B0\u6743\u76CA" : "Refresh access")
+    ),
+    done && (0, import_react3.createElement)(
+      "button",
+      { className: "pw-return", type: "button", "data-promptwake": "later", onClick: done },
+      s?.pro ? zh2 ? "\u7EE7\u7EED\u4F7F\u7528" : "Continue" : zh2 ? "\u8FD4\u56DE\u5BF9\u8BDD" : "Back to chat"
+    )
+  );
+}
+function Wall({ zh: zh2, close }) {
+  const ref = (0, import_react3.useRef)(null);
+  (0, import_react3.useLayoutEffect)(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (0, import_react3.createElement)(
+    "dialog",
+    {
+      ref,
+      className: "pw-wall",
+      onCancel: (e) => {
+        e.preventDefault();
+        close();
+      },
+      "data-promptwake": "wall",
+      "aria-label": "PromptWake Pro"
+    },
+    (0, import_react3.createElement)(
+      "button",
+      { className: "pw-button pw-x", type: "button", onClick: close, "aria-label": zh2 ? "\u5173\u95ED" : "Close" },
+      icon("close")
+    ),
+    (0, import_react3.createElement)(MemberCard, { zh: zh2, done: close })
+  );
+}
+
+// packages/harness/src/guide.ts
+var import_react4 = require("react");
+
+// packages/harness/package.json
+var package_default = {
+  name: "dsh-next-prompt-prediction-tab-completion-promptwake",
+  version: "0.5.0",
+  description: "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
+  keywords: [
+    "\u63D0\u793A\u8BCD\u9884\u6D4B",
+    "Tab\u8865\u5168",
+    "next prompt",
+    "tab completion",
+    "\u63D0\u793A\u8BCD\u8865\u5168",
+    "\u8FFD\u95EE\u5EFA\u8BAE",
+    "\u4E0B\u4E00\u53E5\u9884\u6D4B",
+    "\u7070\u5B57\u63D0\u793A",
+    "prompt prediction",
+    "follow-up suggestions",
+    "ghost text",
+    "\u8F93\u5165\u6846\u8865\u5168",
+    "\u667A\u80FD\u8FFD\u95EE",
+    "\u8F93\u5165\u9884\u6D4B",
+    "\u4E0B\u4E00\u6B65\u5EFA\u8BAE",
+    "\u672A\u5B8C\u6210\u4EFB\u52A1",
+    "\u63D0\u793A\u8BCD\u5EFA\u8BAE",
+    "\u63D0\u793A\u8BCD\u751F\u6210",
+    "\u5BF9\u8BDD\u7EED\u5199",
+    "\u4E0B\u4E00\u53E5",
+    "\u63D0\u793A\u8BCD",
+    "next prompt prediction",
+    "prompt suggestions",
+    "input prediction",
+    "next message",
+    "next reply",
+    "composer predictions",
+    "next",
+    "prompt",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle"
+  ],
+  license: "SEE LICENSE IN LICENSE.md",
+  type: "module",
+  engines: {
+    dsh: "0.4.0-rc.1"
+  },
+  exports: {
+    ".": "./host.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  files: [
+    "host.js",
+    "client.js",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "LICENSE.md"
+  ],
+  dsh: {
+    bundle: {
+      patch: "./cordis.patch.yml"
+    },
+    client: {
+      platform: "web",
+      inject: [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  author: {
+    name: "Zhiyuan Vision",
+    email: "contact@zhiyuanv.com",
+    url: "https://zhiyuanv.com"
+  },
+  homepage: "https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake",
+  repository: {
+    type: "git",
+    url: "git+https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake.git",
+    directory: "packages/harness"
+  }
+};
+
+// listing.json
+var listing_default = {
+  name: "promptwake",
+  displayName: "Next Prompt & Tab Completion \xB7 PromptWake",
+  displayNameShort: "Next Prompt \xB7 PromptWake",
+  displayNameZh: "\u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168 \xB7 PromptWake",
+  displayNameMiniZh: "\u8FFD\u95EE\u5EFA\u8BAE\xB7PromptWake",
+  description: "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
+  descriptionZh: "\u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168\uFF1ADeepSeek Harness \u56DE\u590D\u540E\uFF0C\u8F93\u5165\u6846\u7528\u7070\u5B57\u63D0\u793A\u4E0B\u4E00\u6B65\u5EFA\u8BAE\u3002\u672C\u5730\u63D0\u793A\u8BCD\u8865\u5168\u8BC6\u522B\u672A\u5B8C\u6210\u4EFB\u52A1\uFF0C\u667A\u80FD\u6A21\u5F0F\u7ED3\u5408\u591A\u8F6E\u5BF9\u8BDD\u505A\u4E0B\u4E00\u53E5\u9884\u6D4B\u3002\u67E5\u770B\u539F\u6587\u4F9D\u636E\uFF0C\u6309 Tab \u91C7\u7EB3\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u53EF\u7F16\u8F91\uFF0C\u4E0D\u81EA\u52A8\u53D1\u9001\u3002",
+  capabilities: [
+    "Show one next prompt in the empty composer after a completed reply",
+    "Match an unfinished request locally and show the matching line without an extra model call",
+    "Predict a grounded follow-up with the current model and show a verified chat excerpt",
+    "Press Tab to fill an editable draft or Esc to dismiss it. Typing takes priority"
+  ],
+  capabilitiesZh: [
+    "\u56DE\u590D\u7ED3\u675F\u540E\uFF0C\u5728\u7A7A\u8F93\u5165\u6846\u91CC\u663E\u793A\u4E00\u6761\u7070\u8272\u8FFD\u95EE\u5EFA\u8BAE",
+    "\u672C\u5730\u6BD4\u5BF9\u8BF7\u6C42\u548C\u56DE\u590D\uFF0C\u663E\u793A\u672A\u5B8C\u6210\u4E8B\u9879\u7684\u539F\u6587\u4F9D\u636E\uFF0C\u65E0\u989D\u5916\u6A21\u578B\u8C03\u7528",
+    "\u667A\u80FD\u9884\u6D4B\u7ED3\u5408\u591A\u8F6E\u76EE\u6807\u548C\u6700\u8FD1\u4FEE\u6B63\uFF0C\u660E\u786E\u4EFB\u52A1\u672C\u5730\u547D\u4E2D\uFF0C\u5176\u4F59\u6309\u9700\u8BF7\u6C42\u5F53\u524D\u6A21\u578B",
+    "\u6309 Tab \u586B\u5165\u53EF\u7F16\u8F91\u8349\u7A3F\uFF0C\u6309 Esc \u5FFD\u7565\uFF0C\u81EA\u5DF1\u8F93\u5165\u65F6\u4FDD\u7559\u65B0\u5185\u5BB9"
+  ],
+  keywords: [
+    "\u63D0\u793A\u8BCD\u9884\u6D4B",
+    "Tab\u8865\u5168",
+    "next prompt",
+    "tab completion",
+    "\u63D0\u793A\u8BCD\u8865\u5168",
+    "\u8FFD\u95EE\u5EFA\u8BAE",
+    "\u4E0B\u4E00\u53E5\u9884\u6D4B",
+    "\u7070\u5B57\u63D0\u793A",
+    "prompt prediction",
+    "follow-up suggestions",
+    "ghost text",
+    "\u8F93\u5165\u6846\u8865\u5168",
+    "\u667A\u80FD\u8FFD\u95EE",
+    "\u8F93\u5165\u9884\u6D4B",
+    "\u4E0B\u4E00\u6B65\u5EFA\u8BAE",
+    "\u672A\u5B8C\u6210\u4EFB\u52A1",
+    "\u63D0\u793A\u8BCD\u5EFA\u8BAE",
+    "\u63D0\u793A\u8BCD\u751F\u6210",
+    "\u5BF9\u8BDD\u7EED\u5199",
+    "\u4E0B\u4E00\u53E5",
+    "\u63D0\u793A\u8BCD",
+    "next prompt prediction",
+    "prompt suggestions",
+    "input prediction",
+    "next message",
+    "next reply",
+    "composer predictions",
+    "next",
+    "prompt",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle"
+  ],
+  coreTerms: [
+    "next",
+    "prompt"
+  ],
+  githubTopics: [
+    "next",
+    "prompt",
+    "next-prompt",
+    "prompt-prediction",
+    "next-prompt-prediction",
+    "tab-completion",
+    "prompt-suggestions",
+    "composer-predictions",
+    "ghost-text",
+    "input-prediction",
+    "follow-up-suggestions",
+    "prompt-completion",
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "typescript",
+    "local-first",
+    "productivity"
+  ],
+  githubDescription: "Next Prompt & Tab Completion \xB7 PromptWake for DeepSeek Harness. Predict the next request from unfinished tasks, verify its source and press Tab to edit. \u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168\uFF0C\u7ED3\u5408\u672A\u5B8C\u6210\u4EFB\u52A1\u7ED9\u51FA\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u5728\u8F93\u5165\u6846\u67E5\u770B\u7070\u5B57\u63D0\u793A\u3002",
+  author: {
+    name: "Zhiyuan Vision",
+    email: "contact@zhiyuanv.com",
+    url: "https://zhiyuanv.com"
+  },
+  homepage: "https://www.zhiyuanv.com/promptwake.html",
+  repository: "https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake",
+  packageNames: {
+    harness: "dsh-next-prompt-prediction-tab-completion-promptwake"
+  },
+  category: "productivity"
+};
+
+// packages/harness/src/guide.ts
+var zh = () => /^zh/i.test(document.documentElement.lang || navigator.language);
+var description = () => zh() ? "\u9884\u6D4B\u4E0B\u4E00\u53E5\u8FFD\u95EE\uFF0C\u6309 Tab \u586B\u5165\u8349\u7A3F" : "Predict the next prompt and fill with Tab";
+var kind = "promptwake";
+var tabSpec = {
+  id: package_default.name,
+  kind,
+  canOpen: (url) => url === "sidebar://" + kind,
+  title: () => "PromptWake",
+  keepMounted: true,
+  guide: [
+    {
+      id: "open",
+      order: 61,
+      title: () => "PromptWake",
+      description,
+      icon: ({ size = 22 } = {}) => icon("star", size)
+    }
+  ]
+};
+function Guide() {
+  const cn = zh();
+  const [more, setMore] = (0, import_react4.useState)(false);
+  const text2 = cn ? "\u8FD0\u884C\u767B\u5F55\u6D4B\u8BD5" : "Run the login tests";
+  const [draft, set] = (0, import_react4.useState)(""), [dismissed, hide] = (0, import_react4.useState)(false);
+  const hint = !draft && !dismissed;
+  const accept = () => {
+    set(text2);
+    hide(true);
+  };
+  const reset = () => {
+    set("");
+    hide(false);
+  };
+  return (0, import_react4.createElement)(
+    "div",
+    { className: "pw-guide", "data-promptwake": "guide" },
+    (0, import_react4.createElement)("style", null, composer_default + promo_default),
+    (0, import_react4.createElement)(
+      "main",
+      null,
+      (0, import_react4.createElement)("header", null, icon("star", 24), (0, import_react4.createElement)("strong", null, "PromptWake")),
+      (0, import_react4.createElement)("h2", null, (cn ? listing_default.displayNameZh : listing_default.displayName).split(" \xB7 ")[0]),
+      (0, import_react4.createElement)(
+        "p",
+        null,
+        description() + (cn ? "\u3002\u5728\u8F93\u5165\u6846\u4E0A\u65B9\u6253\u5F00\u300C\u63D0\u793A\u8BCD\u8865\u5168\u300D\uFF0C\u9009\u62E9\u667A\u80FD\u9884\u6D4B\u6216\u4EC5\u672C\u5730\u5339\u914D\u3002\u5EFA\u8BAE\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001\u3002" : ". Choose Smart prediction or Local only above the composer. Nothing sends automatically.")
+      ),
+      (0, import_react4.createElement)(
+        "section",
+        { className: "pw-play" },
+        (0, import_react4.createElement)(
+          "div",
+          { className: "pw-row" },
+          (0, import_react4.createElement)("b", null, cn ? "\u8BD5\u7528\u793A\u4F8B" : "Playground"),
+          (0, import_react4.createElement)("small", null, cn ? "\u4E0D\u8BA1\u6B21\u6570" : "Free demo")
+        ),
+        (0, import_react4.createElement)(
+          "div",
+          { className: "pw-user" },
+          cn ? "\u4FEE\u590D\u767B\u5F55\u95EE\u9898\u5E76\u8FD0\u884C\u767B\u5F55\u6D4B\u8BD5" : "Fix login and run the login tests"
+        ),
+        (0, import_react4.createElement)("p", null, cn ? "\u95EE\u9898\u5DF2\u4FEE\u590D\u3002\u5C1A\u672A\u8FD0\u884C\u767B\u5F55\u6D4B\u8BD5\u3002" : "Login fixed. The login tests are still pending."),
+        (0, import_react4.createElement)("input", {
+          value: draft,
+          "data-promptwake": "practice",
+          "aria-label": cn ? "\u7EC3\u4E60\u8349\u7A3F" : "Practice draft",
+          placeholder: hint ? text2 + "   \u21E5 Tab" : cn ? "\u81EA\u7531\u7F16\u8F91\u8349\u7A3F" : "Edit your draft",
+          onChange: (e) => {
+            set(e.currentTarget.value);
+            hide(true);
+          },
+          onKeyDown: (e) => {
+            if (!hint || e.nativeEvent.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
+              return;
+            if (e.key === "Tab" || e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === "Tab") accept();
+              else hide(true);
+            }
+          }
+        }),
+        (0, import_react4.createElement)(
+          "button",
+          { type: "button", onClick: hint ? accept : reset },
+          hint ? cn ? "Tab \u586B\u5165 \xB7 Esc \u5FFD\u7565" : "Tab to fill \xB7 Esc to dismiss" : cn ? "\u91CD\u65B0\u4F53\u9A8C" : "Try again"
+        )
+      ),
+      (0, import_react4.createElement)(MemberCard, { zh: cn }),
+      (0, import_react4.createElement)(
+        "div",
+        { className: "pw-row" },
+        (0, import_react4.createElement)(
+          "a",
+          {
+            href: listing_default.homepage + "?" + (cn ? "" : "lang=en&") + "utm_source=dsh&utm_medium=sidebar",
+            target: "_blank",
+            rel: "noopener noreferrer"
+          },
+          cn ? "\u4F7F\u7528\u6307\u5357 \u2197" : "User guide \u2197"
+        ),
+        (0, import_react4.createElement)(
+          "button",
+          {
+            type: "button",
+            onClick: () => setMore(!more),
+            "aria-expanded": more,
+            "data-promptwake": "guide-more"
+          },
+          cn ? "\u66F4\u591A\u5DE5\u5177" : "More tools"
+        )
+      ),
+      more && (0, import_react4.createElement)(Related, { zh: cn })
+    )
+  );
+}
+
+// packages/harness/src/client.ts
+var inject = ["slots", "sidebarRightTabs"];
 function mount() {
 }
 var placeholder = "conversation.input.placeholder";
 var dock = "conversation.input.dock";
-var button = {
-  background: "color-mix(in srgb,currentColor 4%, transparent)",
-  border: "1px solid color-mix(in srgb,currentColor 17%, transparent)",
-  borderRadius: 14,
-  padding: "3px 9px",
-  color: "inherit",
-  fontSize: 12,
-  lineHeight: "18px",
-  cursor: "pointer",
-  fontFamily: "inherit"
-};
 function Control({ slots, useProjection, session: s, input, inputActions: actions }) {
-  const zh = /^zh/i.test(document.documentElement.lang || navigator.language);
-  const [mode, setMode] = (0, import_react2.useState)("off");
+  const zh2 = /^zh/i.test(document.documentElement.lang || navigator.language);
+  const [mode, setMode] = (0, import_react5.useState)("off");
   const enabled = mode !== "off";
   const plan = useProjection("plan");
   const planning = plan && (plan.pending ? !plan.active : plan.active);
-  const [asking, ask] = (0, import_react2.useState)(false);
-  const [more, setMore] = (0, import_react2.useState)(false);
-  const [demo, setDemo] = (0, import_react2.useState)(false);
-  const example = zh ? ["\u4FEE\u590D\u767B\u5F55\u95EE\u9898\u5E76\u8FD0\u884C\u6D4B\u8BD5", "\u5DF2\u4FEE\u590D\u3002\u5C1A\u672A\u8FD0\u884C\u6D4B\u8BD5\u3002"] : ["Fix login and run tests", "Fixed login. Remaining: run tests."];
-  const sample = demo ? localOffer([
-    { role: "user", source: { kind: "user" }, content: [{ type: "text", text: example[0] }] },
-    { role: "assistant", content: [{ type: "text", text: example[1] }] }
-  ]) : null;
-  const [busy, setBusy] = (0, import_react2.useState)(false);
-  const [error, setError] = (0, import_react2.useState)(false);
-  const [offer, setOffer] = (0, import_react2.useState)(null);
-  const running = (0, import_react2.useRef)(false);
-  const composing = (0, import_react2.useRef)(false);
-  const cancel = (0, import_react2.useRef)(null);
-  const marker = (0, import_react2.useRef)(null);
+  const [asking, ask] = (0, import_react5.useState)(false);
+  const [wall, showWall] = (0, import_react5.useState)(false);
+  const membership = useStatus(asking);
+  const accepting = (0, import_react5.useRef)(false);
+  const openWall = () => {
+    dismiss();
+    ask(false);
+    setMode("off");
+    showWall(true);
+  };
+  const anchor = (0, import_react5.useRef)(null);
+  const [dark, setDark] = (0, import_react5.useState)(false);
+  (0, import_react5.useLayoutEffect)(() => {
+    const update = () => {
+      const c = getComputedStyle(anchor.current.parentElement.parentElement).color.match(/\d+(?:\.\d+)?/g)?.map(Number);
+      if (c && c.length >= 3) setDark(c[0] * 299 + c[1] * 587 + c[2] * 114 > 135e3);
+    };
+    update();
+    const watcher = new MutationObserver(update);
+    for (const node of [document.documentElement, document.body])
+      watcher.observe(node, {
+        attributes: true,
+        attributeFilter: ["style", "class", "data-theme", "data-color-scheme"]
+      });
+    const pref = matchMedia("(prefers-color-scheme: dark)");
+    pref.addEventListener("change", update);
+    return () => {
+      watcher.disconnect();
+      pref.removeEventListener("change", update);
+    };
+  }, []);
+  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const [error, setError] = (0, import_react5.useState)(false);
+  const [offer, setOffer] = (0, import_react5.useState)(null);
+  const running = (0, import_react5.useRef)(false);
+  const composing = (0, import_react5.useRef)(false);
+  const cancel = (0, import_react5.useRef)(null);
+  const marker = (0, import_react5.useRef)(null);
   const id = s.sessionId;
   const editable = input.phase === "plain" && !input.draft && !input.attachmentIds.length && !input.occurrences.length && !input.queue.length && !s.pendingSubmissions.length;
   const ready = enabled && !planning && editable && !s.running && !s.promptError && !s.lastAgentError;
@@ -811,12 +1533,8 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
     setBusy(false);
     setError(false);
   }
-  (0, import_react2.useEffect)(() => {
-    if (s.running || !editable) {
-      ask(false);
-      setMore(false);
-      setDemo(false);
-    }
+  (0, import_react5.useEffect)(() => {
+    if (s.running) ask(false);
     if (s.running) running.current = enabled;
     if (!enabled) running.current = false;
     if (!ready || offer?.rev !== rev) dismiss();
@@ -826,40 +1544,75 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
     const ctrl = new AbortController();
     cancel.current = ctrl;
     const span = actions.captureInsertion();
+    const spinner = setTimeout(() => {
+      if (!ctrl.signal.aborted && mode === "model") setBusy(true);
+    }, 550);
     const timer = setTimeout(async () => {
       if (ctrl.signal.aborted) return;
-      setBusy(true);
       try {
         const response = await fetch("/promptwake/predict", {
           method: "POST",
-          signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(12e3)]),
+          signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(11500)]),
           headers: { "content-type": "application/json", "x-promptwake": "1" },
           body: JSON.stringify({ sessionId: id, mode })
         });
         if (!response.ok) throw Error();
-        const { suggestion, evidence } = await response.json();
+        const { suggestion, evidence, ticket, locked } = await response.json();
+        if (locked && !ctrl.signal.aborted) {
+          openWall();
+          return;
+        }
         if (!ctrl.signal.aborted && suggestion && !composing.current)
-          setOffer({ text: suggestion, evidence, span, rev });
+          setOffer({ ticket, text: suggestion, evidence, span, rev });
       } catch {
         if (!ctrl.signal.aborted) setError(true);
       } finally {
+        clearTimeout(spinner);
         if (!ctrl.signal.aborted) setBusy(false);
       }
-    }, 300);
+    }, 45);
     return () => {
       clearTimeout(timer);
+      clearTimeout(spinner);
       ctrl.abort();
     };
   }, [s.running, ready, enabled, rev, id, mode, editable]);
-  const visible = ready && offer?.rev === rev ? offer : null;
-  function accept() {
-    if (visible && !composing.current) {
-      const inserted = actions.insertText(visible.text, visible.span);
-      dismiss();
-      if (!inserted) setError(true);
+  const visible = ready && offer?.rev === rev && !asking ? offer : null;
+  async function accept() {
+    const ctrl = cancel.current;
+    if (!visible || accepting.current || composing.current || !ctrl || ctrl.signal.aborted) return;
+    accepting.current = true;
+    const ticket = visible.ticket;
+    try {
+      const claim = await account("claim", { sessionId: id, ticket });
+      if (!claim.allowed) {
+        if (!ctrl.signal.aborted) openWall();
+        return;
+      }
+      let inserted = false;
+      try {
+        if (ctrl.signal.aborted || composing.current || document.hidden) return;
+        inserted = actions.insertText(visible.text, visible.span);
+        dismiss();
+        if (!inserted) setError(true);
+      } finally {
+        if (!claim.pro) {
+          const commit = () => account("finish", { ticket, inserted });
+          const state = await commit().catch(commit);
+          invalidate();
+          if (state.locked && inserted) openWall();
+        }
+      }
+    } catch {
+      if (ctrl === cancel.current) {
+        dismiss();
+        setError(true);
+      }
+    } finally {
+      accepting.current = false;
     }
   }
-  (0, import_react2.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (!visible) return;
     return slots.inject(
       placeholder,
@@ -869,22 +1622,40 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
           order: -50,
           select: (owner) => owner.sessionId === id ? owner : null
         },
-        () => (0, import_react2.createElement)("span", { ref: marker, "data-promptwake": "hint" }, visible.text, "  ", (0, import_react2.createElement)("kbd", null, "Tab"))
+        () => (0, import_react5.createElement)(
+          "span",
+          {
+            ref: marker,
+            className: "pw-hint",
+            "data-dark": String(dark),
+            "data-promptwake": "hint",
+            role: "status",
+            "aria-live": "polite"
+          },
+          visible.text,
+          " ",
+          (0, import_react5.createElement)("kbd", null, "Tab")
+        )
       )
     );
-  }, [visible, id, slots]);
-  (0, import_react2.useEffect)(() => {
+  }, [visible, id, slots, dark]);
+  (0, import_react5.useEffect)(() => {
     if (!enabled) return;
     function inEditor(target) {
       if (!(target instanceof Element)) return false;
       const scroll = target.closest("[data-input-scroll]");
-      return !!scroll && !!marker.current && scroll.contains(marker.current);
+      if (!scroll) return false;
+      return marker.current ? scroll.contains(marker.current) : anchor.current?.parentElement?.parentElement?.querySelector("[data-input-scroll]") === scroll;
     }
     function key2(e) {
       if (e.isComposing || e.keyCode === 229 || composing.current || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat)
         return;
       if (e.key !== "Escape" && e.key !== "Tab") return;
-      if (!visible || !inEditor(e.target)) return;
+      if (!inEditor(e.target) || asking) return;
+      if (!visible) {
+        if (e.key === "Escape") dismiss();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Tab") accept();
@@ -912,130 +1683,130 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
       document.removeEventListener("compositionend", end, true);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [enabled, visible, actions]);
-  const label = zh ? "\u63D0\u793A\u8BCD\u8865\u5168" : "Next prompt";
-  const reason = zh ? "\u672C\u6B21\u672A\u80FD\u751F\u6210\u6216\u586B\u5165\u5EFA\u8BAE" : "Could not suggest or fill this time";
-  const info = zh ? "\u6A21\u578B\u9884\u6D4B\u4F1A\u628A\u5BF9\u8BDD\u6458\u5F55\u4EA4\u7ED9\u5F53\u524D\u6A21\u578B\uFF0C\u53EF\u80FD\u989D\u5916\u8BA1\u8D39\u3002\u672C\u5730\u5339\u914D\u4EC5\u8BC6\u522B\u660E\u786E\u5F85\u529E\u3002\u4EC5\u672C\u6B21\u4F1A\u8BDD\u751F\u6548\u3002" : "Model sends excerpts to your provider and may cost extra. Local matches explicit pending requests. This chat only.";
-  const action = (text2, onClick, key2) => (0, import_react2.createElement)("button", { type: "button", style: button, onClick, "data-promptwake": key2 }, text2);
-  return (0, import_react2.createElement)(
+  }, [enabled, visible, actions, asking]);
+  const label = zh2 ? "\u63D0\u793A\u8BCD\u8865\u5168" : "Next prompt";
+  const current = mode === "model" ? zh2 ? "\u667A\u80FD" : "Smart" : mode === "local" ? zh2 ? "\u672C\u5730" : "Local" : "";
+  const fill = zh2 ? "\u586B\u5165\u8349\u7A3F" : "Fill draft", skip = zh2 ? "\u5FFD\u7565" : "Dismiss";
+  function close(focus) {
+    ask(false);
+    if (focus) anchor.current?.focus({ preventScroll: true });
+  }
+  function select(next) {
+    if (next !== "off" && membership?.locked) {
+      openWall();
+      return;
+    }
+    if (next !== mode) {
+      dismiss();
+      setMode(next);
+    }
+    close(true);
+  }
+  (0, import_react5.useEffect)(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(false), 3500);
+    return () => clearTimeout(timer);
+  }, [error]);
+  return (0, import_react5.createElement)(
     "div",
-    {
-      style: {
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: 7,
-        fontSize: 12,
-        margin: "3px auto 8px",
-        width: "calc(100% - 2 * var(--dsh-composer-side-clearance,16px))",
-        maxWidth: "var(--dsh-composer-card-max-width,780px)",
-        flexShrink: 0,
-        lineHeight: "18px"
-      }
-    },
-    (0, import_react2.createElement)(
+    { className: "pw-dock", "data-dark": String(dark) },
+    (0, import_react5.createElement)("style", null, composer_default),
+    (0, import_react5.createElement)(
       "button",
       {
+        ref: anchor,
         type: "button",
-        title: "PromptWake \xB7 " + info,
-        style: { ...button, opacity: enabled ? 1 : 0.7 },
+        className: "pw-button pw-toggle",
+        title: "PromptWake \xB7 " + label,
         "data-promptwake": "toggle",
+        "aria-label": label + (current ? " \xB7 " + current : ""),
+        "aria-expanded": asking,
         "aria-pressed": enabled,
-        onClick: () => {
-          if (enabled) {
-            dismiss();
-            setMode("off");
-          } else {
-            ask(!asking);
-            setMore(false);
-            setDemo(false);
-          }
-        }
+        "aria-haspopup": "dialog",
+        onClick: () => ask((v) => !v)
       },
-      "\u2727 " + label + (enabled ? mode === "local" ? zh ? " \xB7 \u672C\u5730" : " \xB7 Local" : zh ? " \xB7 \u6A21\u578B" : " \xB7 Model" : "")
+      icon("star"),
+      (0, import_react5.createElement)("span", { className: "pw-title" }, label),
+      current && (0, import_react5.createElement)("span", null, current),
+      icon("down", 12)
     ),
-    asking && (0, import_react2.createElement)("span", { style: { flex: "1 1 230px" } }, "PromptWake \xB7 " + info),
-    asking && action(
-      zh ? "\u4F53\u9A8C\u793A\u4F8B" : "Try demo",
-      () => {
-        setDemo(!demo);
-        setMore(false);
-      },
-      "demo"
-    ),
-    asking && action(
-      zh ? "\u66F4\u591A\u5DE5\u5177" : "More tools",
-      () => {
-        setMore(!more);
-        setDemo(false);
-      },
-      "more"
-    ),
-    asking && action(
-      zh ? "\u6A21\u578B\u9884\u6D4B \xB7 \u63A8\u8350" : "Model \xB7 Recommended",
-      () => {
-        setMode("model");
-        ask(false);
-      },
-      "model"
-    ),
-    asking && action(
-      zh ? "\u672C\u5730\u5339\u914D" : "Local",
-      () => {
-        setMode("local");
-        ask(false);
-      },
-      "local"
-    ),
-    asking && action(zh ? "\u53D6\u6D88" : "Cancel", () => ask(false), "cancel"),
-    asking && sample && (0, import_react2.createElement)(
-      "div",
-      {
-        style: {
-          width: "100%",
-          padding: "8px 12px",
-          background: "color-mix(in srgb, currentColor 5%, transparent)",
-          borderRadius: 10
-        }
-      },
-      (0, import_react2.createElement)("div", null, (zh ? "\u8BF7\u6C42 \xB7 " : "Request \xB7 ") + example[0]),
-      (0, import_react2.createElement)("div", null, (zh ? "\u56DE\u590D \xB7 " : "Reply \xB7 ") + example[1]),
-      (0, import_react2.createElement)(
-        "strong",
-        { "data-promptwake": "sample" },
-        (zh ? "\u672C\u5730\u5EFA\u8BAE \xB7 " : "Local suggestion \xB7 ") + sample.suggestion
-      ),
-      (0, import_react2.createElement)(
-        "span",
-        { style: { marginLeft: 12 } },
-        zh ? "\u793A\u4F8B\u4E0D\u4FEE\u6539\u8349\u7A3F\uFF0C\u4E5F\u4E0D\u8C03\u7528\u6A21\u578B\u3002" : "Demo only. No draft edits or model calls."
-      )
-    ),
-    asking && more && (0, import_react2.createElement)("style", null, promo_default),
-    asking && more && (0, import_react2.createElement)(Related, { zh }),
-    busy && (0, import_react2.createElement)("span", { role: "status" }, zh ? "\u6B63\u5728\u9884\u6D4B\u2026" : "Predicting\u2026"),
-    error && (0, import_react2.createElement)("span", { role: "status" }, reason),
-    visible?.evidence && (0, import_react2.createElement)(
+    wall && (0, import_react5.createElement)(Wall, {
+      zh: zh2,
+      close: () => {
+        showWall(false);
+        invalidate();
+      }
+    }),
+    asking && (0, import_react5.createElement)(Panel, {
+      zh: zh2,
+      anchor,
+      mode,
+      close,
+      select,
+      balance: membership ? summary(membership, zh2) : "PromptWake Pro",
+      member: () => {
+        close(false);
+        showWall(true);
+      }
+    }),
+    busy && !asking && (0, import_react5.createElement)("span", { role: "status", className: "pw-pulse" }, zh2 ? "\u6B63\u5728\u9884\u6D4B\u2026" : "Predicting\u2026"),
+    error && !asking && (0, import_react5.createElement)(
       "span",
-      {
-        style: { flex: "1 1 120px", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
-        title: visible.evidence
-      },
-      (zh ? "\u4F9D\u636E \xB7 " : "Source \xB7 ") + visible.evidence
+      { role: "status", className: "pw-note" },
+      zh2 ? "\u5EFA\u8BAE\u6682\u4E0D\u53EF\u7528\uFF0C\u53EF\u76F4\u63A5\u8F93\u5165" : "Suggestion unavailable. Keep typing."
     ),
-    visible && action(zh ? "\u586B\u5165\u8349\u7A3F \u21B9" : "Fill draft \u21B9", accept, "accept"),
-    visible && action(zh ? "\u5FFD\u7565 Esc" : "Dismiss Esc", dismiss, "dismiss")
+    visible?.evidence && (0, import_react5.createElement)(
+      "span",
+      { className: "pw-note", title: visible.evidence },
+      (zh2 ? "\u4F9D\u636E \xB7 " : "Source \xB7 ") + visible.evidence
+    ),
+    visible && (0, import_react5.createElement)(
+      "div",
+      { className: "pw-actions" },
+      (0, import_react5.createElement)(
+        "button",
+        {
+          className: "pw-button pw-fill",
+          type: "button",
+          title: fill + " \xB7 Tab",
+          "aria-label": fill,
+          "aria-keyshortcuts": "Tab",
+          "data-promptwake": "accept",
+          onClick: accept
+        },
+        icon("enter"),
+        (0, import_react5.createElement)("span", { className: "pw-action-label" }, fill)
+      ),
+      (0, import_react5.createElement)(
+        "button",
+        {
+          className: "pw-button",
+          type: "button",
+          title: skip + " \xB7 Esc",
+          "aria-label": skip,
+          "aria-keyshortcuts": "Escape",
+          "data-promptwake": "dismiss",
+          onClick: dismiss
+        },
+        icon("close"),
+        (0, import_react5.createElement)("kbd", { className: "pw-key" }, "Esc")
+      )
+    )
   );
 }
-function apply({ slots }) {
+function apply(ctx) {
+  const { slots } = ctx;
   if (!(location.protocol === "dsh-app:" && location.hostname === "app" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)))
     return;
+  ctx.effect(() => ctx.sidebarRightTabs.register(tabSpec));
+  const body = "sidebar.right.pane.tab";
+  ctx.effect(() => slots.inject(body, () => slots.register({ name: body, key: tabSpec.id }, Guide)));
   slots.inject(
     dock,
     () => slots.register({ name: dock, id: "promptwake", order: 90 }, (props) => {
       const s = props.session;
       if (!s || s.removed || s.subagent || s.openState !== "open") return null;
-      return (0, import_react2.createElement)(Control, { ...props, slots, key: s.sessionId });
+      return (0, import_react5.createElement)(Control, { ...props, slots, key: s.sessionId });
     })
   );
 }
