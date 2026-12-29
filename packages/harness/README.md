@@ -1,6 +1,6 @@
 # Next Prompt & Tab Completion · PromptWake
 
-Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.
+Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.
 
 ![Next Prompt & Tab Completion · PromptWake](https://raw.githubusercontent.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/main/assets/demo-promptwake-en.gif)
 

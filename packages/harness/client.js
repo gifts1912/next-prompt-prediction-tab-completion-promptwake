@@ -1176,8 +1176,8 @@ var import_react4 = require("react");
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.0",
-  description: "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
+  version: "0.5.1",
+  description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
     "Tab\u8865\u5168",
@@ -1191,6 +1191,9 @@ var package_default = {
     "follow-up suggestions",
     "ghost text",
     "\u8F93\u5165\u6846\u8865\u5168",
+    "\u667A\u80FD\u8865\u5168",
+    "\u81EA\u52A8\u8865\u5168",
+    "AI\u8F93\u5165\u52A9\u624B",
     "\u667A\u80FD\u8FFD\u95EE",
     "\u8F93\u5165\u9884\u6D4B",
     "\u4E0B\u4E00\u6B65\u5EFA\u8BAE",
@@ -1203,6 +1206,9 @@ var package_default = {
     "next prompt prediction",
     "prompt suggestions",
     "input prediction",
+    "prompt completion",
+    "prompt autocomplete",
+    "AI input assistant",
     "next message",
     "next reply",
     "composer predictions",
@@ -1266,16 +1272,16 @@ var listing_default = {
   displayNameShort: "Next Prompt \xB7 PromptWake",
   displayNameZh: "\u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168 \xB7 PromptWake",
   displayNameMiniZh: "\u8FFD\u95EE\u5EFA\u8BAE\xB7PromptWake",
-  description: "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
-  descriptionZh: "\u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168\uFF1ADeepSeek Harness \u56DE\u590D\u540E\uFF0C\u8F93\u5165\u6846\u7528\u7070\u5B57\u63D0\u793A\u4E0B\u4E00\u6B65\u5EFA\u8BAE\u3002\u672C\u5730\u63D0\u793A\u8BCD\u8865\u5168\u8BC6\u522B\u672A\u5B8C\u6210\u4EFB\u52A1\uFF0C\u667A\u80FD\u6A21\u5F0F\u7ED3\u5408\u591A\u8F6E\u5BF9\u8BDD\u505A\u4E0B\u4E00\u53E5\u9884\u6D4B\u3002\u67E5\u770B\u539F\u6587\u4F9D\u636E\uFF0C\u6309 Tab \u91C7\u7EB3\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u53EF\u7F16\u8F91\uFF0C\u4E0D\u81EA\u52A8\u53D1\u9001\u3002",
+  description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
+  descriptionZh: "\u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168\uFF1ADeepSeek Harness \u56DE\u590D\u540E\uFF0CAI\u8F93\u5165\u52A9\u624B\u5728\u7A7A\u8F93\u5165\u6846\u8865\u5168\u4E0B\u4E00\u6B65\u5EFA\u8BAE\u3002\u672C\u5730\u63D0\u793A\u8BCD\u8865\u5168\u8BC6\u522B\u672A\u5B8C\u6210\u4EFB\u52A1\uFF0C\u667A\u80FD\u8865\u5168\u7528\u6A21\u578B\u505A\u4E0B\u4E00\u53E5\u9884\u6D4B\u3002\u6838\u5BF9\u7070\u5B57\u63D0\u793A\u548C\u539F\u6587\uFF0C\u6309Tab\u91C7\u7EB3\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u4E0D\u81EA\u52A8\u53D1\u9001\u3002",
   capabilities: [
-    "Show one next prompt in the empty composer after a completed reply",
+    "Preview one follow-up suggestion in the empty composer after a reply",
     "Match an unfinished request locally and show the matching line without an extra model call",
     "Predict a grounded follow-up with the current model and show a verified chat excerpt",
     "Press Tab to fill an editable draft or Esc to dismiss it. Typing takes priority"
   ],
   capabilitiesZh: [
-    "\u56DE\u590D\u7ED3\u675F\u540E\uFF0C\u5728\u7A7A\u8F93\u5165\u6846\u91CC\u663E\u793A\u4E00\u6761\u7070\u8272\u8FFD\u95EE\u5EFA\u8BAE",
+    "\u56DE\u590D\u7ED3\u675F\u540E\uFF0C\u5728\u7A7A\u8F93\u5165\u6846\u8865\u5168\u4E00\u6761\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u7528\u7070\u5B57\u9884\u89C8",
     "\u672C\u5730\u6BD4\u5BF9\u8BF7\u6C42\u548C\u56DE\u590D\uFF0C\u663E\u793A\u672A\u5B8C\u6210\u4E8B\u9879\u7684\u539F\u6587\u4F9D\u636E\uFF0C\u65E0\u989D\u5916\u6A21\u578B\u8C03\u7528",
     "\u667A\u80FD\u9884\u6D4B\u7ED3\u5408\u591A\u8F6E\u76EE\u6807\u548C\u6700\u8FD1\u4FEE\u6B63\uFF0C\u660E\u786E\u4EFB\u52A1\u672C\u5730\u547D\u4E2D\uFF0C\u5176\u4F59\u6309\u9700\u8BF7\u6C42\u5F53\u524D\u6A21\u578B",
     "\u6309 Tab \u586B\u5165\u53EF\u7F16\u8F91\u8349\u7A3F\uFF0C\u6309 Esc \u5FFD\u7565\uFF0C\u81EA\u5DF1\u8F93\u5165\u65F6\u4FDD\u7559\u65B0\u5185\u5BB9"
@@ -1293,6 +1299,9 @@ var listing_default = {
     "follow-up suggestions",
     "ghost text",
     "\u8F93\u5165\u6846\u8865\u5168",
+    "\u667A\u80FD\u8865\u5168",
+    "\u81EA\u52A8\u8865\u5168",
+    "AI\u8F93\u5165\u52A9\u624B",
     "\u667A\u80FD\u8FFD\u95EE",
     "\u8F93\u5165\u9884\u6D4B",
     "\u4E0B\u4E00\u6B65\u5EFA\u8BAE",
@@ -1305,6 +1314,9 @@ var listing_default = {
     "next prompt prediction",
     "prompt suggestions",
     "input prediction",
+    "prompt completion",
+    "prompt autocomplete",
+    "AI input assistant",
     "next message",
     "next reply",
     "composer predictions",
@@ -1341,7 +1353,7 @@ var listing_default = {
     "local-first",
     "productivity"
   ],
-  githubDescription: "Next Prompt & Tab Completion \xB7 PromptWake for DeepSeek Harness. Predict the next request from unfinished tasks, verify its source and press Tab to edit. \u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168\uFF0C\u7ED3\u5408\u672A\u5B8C\u6210\u4EFB\u52A1\u7ED9\u51FA\u8FFD\u95EE\u5EFA\u8BAE\uFF0C\u5728\u8F93\u5165\u6846\u67E5\u770B\u7070\u5B57\u63D0\u793A\u3002",
+  githubDescription: "Next Prompt & Tab Completion \xB7 PromptWake for DeepSeek Harness. Match unfinished tasks locally or use model-based input prediction. Review the source and press Tab to edit. \u63D0\u793A\u8BCD\u9884\u6D4B\u4E0ETab\u8865\u5168 \xB7 PromptWake \u5728\u7A7A\u8F93\u5165\u6846\u8865\u5168\u4E0B\u4E00\u53E5\uFF0C\u663E\u793A\u8FFD\u95EE\u5EFA\u8BAE\u548C\u539F\u6587\u4F9D\u636E\uFF0C\u91C7\u7EB3\u540E\u53EF\u7F16\u8F91\uFF0C\u4E0D\u81EA\u52A8\u53D1\u9001\u3002",
   author: {
     name: "Zhiyuan Vision",
     email: "contact@zhiyuanv.com",

@@ -1,6 +1,6 @@
 # 提示词预测与Tab补全 · PromptWake
 
-提示词预测与Tab补全：DeepSeek Harness 回复后，输入框用灰字提示下一步建议。本地提示词补全识别未完成任务，智能模式结合多轮对话做下一句预测。查看原文依据，按 Tab 采纳追问建议，可编辑，不自动发送。
+提示词预测与Tab补全：DeepSeek Harness 回复后，AI输入助手在空输入框补全下一步建议。本地提示词补全识别未完成任务，智能补全用模型做下一句预测。核对灰字提示和原文，按Tab采纳追问建议，不自动发送。
 
 ![提示词预测与Tab补全 · PromptWake](https://raw.githubusercontent.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/main/assets/demo-promptwake-zh.gif)
 

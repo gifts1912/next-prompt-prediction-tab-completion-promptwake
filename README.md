@@ -1,23 +1,23 @@
 # Next Prompt & Tab Completion · PromptWake
 
-Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.
+Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.
 
 ![Next prompt filled with Tab in the Harness composer](assets/demo-promptwake-en.gif)
 
-[中文用法](#中文用法) · [Product directory](https://www.zhiyuanv.com/software.html?lang=en) · [English guide](packages/harness/README.md)
+[Try input prediction](https://www.zhiyuanv.com/en/promptwake.html?utm_source=github#try) · [中文用法](#中文用法) · [Product directory](https://www.zhiyuanv.com/software.html?lang=en) · [English guide](packages/harness/README.md)
 
 ## Install
 
-For DeepSeek Harness 0.4.0-rc.1. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.0/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
+For DeepSeek Harness 0.4.0-rc.1. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.1/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.1.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
 
 ```bash
-dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz
+dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.1.tgz
 ```
 
 For local Web use the Web profile instead.
 
 ```bash
-dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.0.tgz
+dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.1.tgz
 ```
 
 Reopen the corresponding profile and find **Next prompt** above the composer. No command is added to the model. This third-party plugin is independent of DeepSeek.
@@ -28,7 +28,7 @@ Open **+** in the right sidebar and select **PromptWake** to try a sample, see t
 
 Lifetime membership costs **¥9.9** once. It includes unlimited accepts with no renewal. Model usage is billed separately. Choose Restore and sign in with the original purchase account to recover access. Counts stay on the device. Purchase and restore use Zhiyuan Vision’s account service without sharing chat or draft text.
 
-[Sidebar demo](assets/guide-promptwake-en.gif) · [Product website](https://www.zhiyuanv.com/promptwake.html?lang=en&utm_source=github)
+[Sidebar demo](assets/guide-promptwake-en.gif) · [Product website](https://www.zhiyuanv.com/en/promptwake.html?utm_source=github)
 
 ## Features
 
@@ -53,9 +53,9 @@ No suggestion? Check that the input and attachment queue are empty. Plan mode, a
 
 ### 提示词预测与Tab补全 · PromptWake
 
-提示词预测与Tab补全：DeepSeek Harness 回复后，输入框用灰字提示下一步建议。本地提示词补全识别未完成任务，智能模式结合多轮对话做下一句预测。查看原文依据，按 Tab 采纳追问建议，可编辑，不自动发送。
+提示词预测与Tab补全：DeepSeek Harness 回复后，AI输入助手在空输入框补全下一步建议。本地提示词补全识别未完成任务，智能补全用模型做下一句预测。核对灰字提示和原文，按Tab采纳追问建议，不自动发送。
 
-[右侧入口动图](assets/guide-promptwake-zh.gif) · [产品官网](https://www.zhiyuanv.com/promptwake.html?utm_source=github)
+[体验输入框补全](https://www.zhiyuanv.com/promptwake.html?utm_source=github#try) · [右侧入口动图](assets/guide-promptwake-zh.gif) · [产品官网](https://www.zhiyuanv.com/promptwake.html?utm_source=github)
 
 ### 免费次数与终身会员
 

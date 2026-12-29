@@ -3226,8 +3226,8 @@ var FEEDBACK_MAX_BODY = 3 * 1024 * 1024;
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.0",
-  description: "Next Prompt & Tab Completion: get follow-up suggestions as ghost text after a DeepSeek Harness reply. Local matching or model-based prompt prediction shows the source. Tab fills an editable draft. Nothing sends automatically.",
+  version: "0.5.1",
+  description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
     "Tab\u8865\u5168",
@@ -3241,6 +3241,9 @@ var package_default = {
     "follow-up suggestions",
     "ghost text",
     "\u8F93\u5165\u6846\u8865\u5168",
+    "\u667A\u80FD\u8865\u5168",
+    "\u81EA\u52A8\u8865\u5168",
+    "AI\u8F93\u5165\u52A9\u624B",
     "\u667A\u80FD\u8FFD\u95EE",
     "\u8F93\u5165\u9884\u6D4B",
     "\u4E0B\u4E00\u6B65\u5EFA\u8BAE",
@@ -3253,6 +3256,9 @@ var package_default = {
     "next prompt prediction",
     "prompt suggestions",
     "input prediction",
+    "prompt completion",
+    "prompt autocomplete",
+    "AI input assistant",
     "next message",
     "next reply",
     "composer predictions",
