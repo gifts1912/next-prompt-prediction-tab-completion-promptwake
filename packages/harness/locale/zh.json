@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "提示词补全与追问建议 · PromptWake",
+    "description": "提示词补全与追问建议：DeepSeek Harness 回复后，空输入框用灰字显示一条下一步建议。本地匹配未完成任务并显示依据，也可选择当前模型开启下一句预测。按 Tab 填入可编辑草稿，不自动发送。",
+    "detail": "README.zh.md"
+  }
+}

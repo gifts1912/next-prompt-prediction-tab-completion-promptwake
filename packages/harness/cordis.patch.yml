@@ -1,0 +1,3 @@
+- insert:
+    - id: promptwake
+      name: dsh-next-prompt-prediction-tab-completion-promptwake

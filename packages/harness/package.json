@@ -1,0 +1,82 @@
+{
+  "name": "dsh-next-prompt-prediction-tab-completion-promptwake",
+  "version": "0.3.1",
+  "description": "Next Prompt & Tab Completion: after a DeepSeek Harness reply, see one follow-up as ghost text. Match unfinished requests locally or opt into model-based prompt prediction. Tab fills an editable draft. Nothing sends automatically.",
+  "keywords": [
+    "提示词补全",
+    "追问建议",
+    "下一句预测",
+    "输入预测",
+    "提示词预测",
+    "输入框补全",
+    "下一步建议",
+    "未完成任务",
+    "提示词建议",
+    "提示词生成",
+    "对话续写",
+    "灰字提示",
+    "下一句",
+    "提示词",
+    "next prompt",
+    "tab completion",
+    "prompt prediction",
+    "next prompt prediction",
+    "prompt suggestions",
+    "ghost text",
+    "follow-up suggestions",
+    "input prediction",
+    "next message",
+    "next reply",
+    "composer predictions",
+    "next",
+    "prompt",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle"
+  ],
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "engines": {
+    "dsh": "0.4.0-rc.1"
+  },
+  "exports": {
+    ".": "./host.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "host.js",
+    "client.js",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "LICENSE.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "author": {
+    "name": "Zhiyuan Vision",
+    "email": "contact@zhiyuanv.com",
+    "url": "https://zhiyuanv.com"
+  },
+  "homepage": "https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake.git",
+    "directory": "packages/harness"
+  }
+}
