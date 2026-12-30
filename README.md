@@ -8,16 +8,16 @@ Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a De
 
 ## Install
 
-For DeepSeek Harness 0.4.0-rc.1 / 0.4.0-rc.2. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.3/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.3.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
+For DeepSeek Harness 0.4.0-rc.1 / 0.4.0-rc.2. Download the [package](https://github.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/releases/download/v0.5.4/dsh-next-prompt-prediction-tab-completion-promptwake-0.5.4.tgz) into the current folder. Launch Desktop once and quit it completely before installing.
 
 ```bash
-dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.3.tgz
+dsh plugin --profile desktop add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.4.tgz
 ```
 
 For local Web use the Web profile instead.
 
 ```bash
-dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.3.tgz
+dsh plugin --profile web add ./dsh-next-prompt-prediction-tab-completion-promptwake-0.5.4.tgz
 ```
 
 Reopen the corresponding profile and find **Next prompt** above the composer. No command is added to the model. This third-party plugin is independent of DeepSeek.
