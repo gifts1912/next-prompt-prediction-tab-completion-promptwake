@@ -1,7 +1,7 @@
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/locale.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/locale.js
 import { execFileSync } from "node:child_process";
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/context.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/context.js
 var env = (kit, name2) => `${kit.config.envPrefix}_${name2}`;
 async function storageStamp(storage) {
   try {
@@ -73,7 +73,7 @@ function createServiceContext(kit, storage, getOrigin, options) {
   return ctx;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/locale.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/locale.js
 var ZH_LOCALE_RE = /^zh(?:[-_.]|$)/i;
 var EN_LOCALE_RE = /^en(?:[-_.]|$)/i;
 var DOMESTIC_TIME_ZONE = /^(Asia\/(Shanghai|Chongqing|Chungking|Harbin|Urumqi|Beijing)|PRC)$/i;
@@ -182,14 +182,14 @@ function clientLocale(kit, _uiLocaleHint) {
   return detectOsLocale(kit);
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/harness.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/harness.js
 function harnessRejection(connection, req, peer) {
   if (typeof connection?.requestRejection === "function")
     return connection.requestRejection(req);
   return peer ? void 0 : 401;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/recommendation.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/recommendation.js
 var record = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 var integer = (x, lo, hi) => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 var app = (x) => typeof x === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x);
@@ -228,6 +228,7 @@ function parseRanking(raw, sanitize2) {
   if (items.length)
     return {
       mode,
+      ...raw.telemetry === 1 && { telemetry: 1 },
       revision: raw.revision,
       experiment: raw.experiment,
       control: raw.control,
@@ -236,15 +237,21 @@ function parseRanking(raw, sanitize2) {
       items
     };
 }
-function rankedScore(item, mode, slot, recent, now, shows) {
+function explainScore(item, mode, slot, recent, now, shows) {
   const weight = item.priority ?? 0;
-  if (mode === "fixed" || mode === "manual")
-    return weight;
-  const peers = item.related.filter((key) => recent[key] > 0 && recent[key] <= now && now - recent[key] < 30 * 864e5).length;
-  return weight * (mode === "smart" ? 0.35 : 1) + Math.min(24, peers * 8) + (item.bonus[slot] ?? 0) - Math.min(30, shows * 12);
+  const adaptive = mode === "hybrid" || mode === "smart";
+  const peers = adaptive ? item.related.filter((key2) => recent[key2] > 0 && recent[key2] <= now && now - recent[key2] < 30 * 864e5).length : 0;
+  const interest = Math.min(24, peers * 8);
+  const learned = adaptive ? item.bonus[slot] ?? 0 : 0;
+  const fatigue = adaptive ? Math.min(30, shows * 12) : 0;
+  const score = weight * (mode === "smart" ? 0.35 : 1) + interest + learned - fatigue;
+  return { weight, interest, learned, fatigue, score };
+}
+function rankedScore(...args) {
+  return explainScore(...args).score;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/promo.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/promo.js
 var PROMO_FLOORS = {
   popupIntervalDays: 1,
   inlineIntervalDays: 0.5,
@@ -304,6 +311,7 @@ function readPromoState(raw) {
       (state.referrals ??= {})[app2] = {
         campaign: r.campaign,
         at: r.at,
+        ...typeof r.requestId === "string" && /^[a-f0-9]{24}$/.test(r.requestId) && { requestId: r.requestId },
         ...parseTrace(r.decision) && { decision: parseTrace(r.decision) },
         ...typeof r.placement === "string" && PLACEMENT.test(r.placement) && { placement: r.placement },
         ...finite(r.version) && { version: r.version },
@@ -479,6 +487,7 @@ function sanitizePromoItems(raw) {
       title,
       body,
       url: e.url,
+      ...typeof e.requestId === "string" && /^[a-f0-9]{24}$/.test(e.requestId) && { requestId: e.requestId },
       ...cta && { cta },
       ...img && { image: img },
       ...img && typeof e.imageRatio === "string" && RATIO.test(e.imageRatio) && { imageRatio: e.imageRatio },
@@ -648,6 +657,12 @@ function paced(pick) {
   return last !== void 0 && now - Math.min(last, now) < intervalDays * DAY_MS;
 }
 var shownToday = ({ state, now }) => (state.recent ?? []).some((at) => now - Math.min(at, now) < DAY_MS);
+function promoCohort(rank, installId) {
+  if (!installId)
+    return "unknown";
+  const bucket = promoHash(installId + ":" + rank.experiment + ":strategy") % 100;
+  return bucket < rank.holdout ? "holdout" : bucket < rank.holdout + rank.control ? "control" : "ranked";
+}
 function pickPromoDecision(pick) {
   const { rules, state } = pick;
   if (state.disabled)
@@ -665,12 +680,13 @@ function pickPromoDecision(pick) {
     const pool = (rank.mode === "fixed" ? planned.slice(0, 1) : planned).filter((i) => eligible(i, pick));
     if (!pool.length)
       return {};
-    const bucket = pick.installId ? promoHash(pick.installId + ":" + rank.experiment + ":strategy") % 100 : 100;
+    pick.onPool?.(pool.map((i) => i.id));
+    const cohort = promoCohort(rank, pick.installId);
     const trace = { source: pick.self, revision: rank.revision, arm: "ranked", probability: 1, pool: pool.length };
-    if (bucket < rank.holdout) {
+    if (cohort === "holdout") {
       return { held: { ...pool[0], placement: pick.placement, decision: { ...trace, arm: "holdout" } } };
     }
-    if (bucket < rank.holdout + rank.control) {
+    if (cohort === "control") {
       control = { ...trace, arm: "control" };
     } else {
       const score = (i) => rankedScore(i, rank.mode, slot, pick.recentApps ?? {}, pick.now, state.items[i.id]?.shows ?? 0);
@@ -711,7 +727,9 @@ function pickPromoTools(pick) {
     const list2 = tools.map((i) => ({ ...i, priority: rankedScore(i, rank.mode, PROMO_TOOLS_PLACEMENT, pick.recentApps ?? {}, pick.now, 0) })).sort((a, b) => b.priority - a.priority);
     entries = [...pick.items.filter((i) => i.app === "zhiyuanv"), ...rank.mode === "fixed" ? list2.slice(0, 1) : list2];
   }
-  return entries.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
+  const eligibleTools = entries.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app));
+  pick.onPool?.(eligibleTools.map((i) => i.id));
+  return eligibleTools.slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
 }
 function applyPromoEvent(state, id, event, form, now, app2) {
   const seen = state.items[id] ?? { shows: 0 };
@@ -764,7 +782,7 @@ function notePromoUse(state, app2, now) {
   return { state: next, ...fresh && { referral } };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/products.generated.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/products.generated.js
 var GENERATED_PRODUCTS = [
   { id: "actioninbox", name: "ActionInbox", homeDir: ".actioninbox" },
   { id: "aigccheck", name: "AigcCheck", homeDir: ".aigccheck" },
@@ -788,6 +806,8 @@ var GENERATED_PRODUCTS = [
   { id: "dossierkit", name: "DossierKit", homeDir: ".dossierkit" },
   { id: "dubquill", name: "DubQuill", homeDir: ".dubquill" },
   { id: "exampress", name: "ExamPress", homeDir: ".exampress" },
+  { id: "figurebridge", name: "FigureBridge", homeDir: ".figurebridge" },
+  { id: "formulacheck", name: "FormulaCheck", homeDir: ".formulacheck" },
   { id: "glotgrid", name: "GlotGrid", homeDir: ".glotgrid" },
   { id: "gradenote", name: "GradeNote", homeDir: ".gradenote" },
   { id: "grantbudget", name: "GrantBudget", homeDir: ".grantbudget" },
@@ -796,6 +816,7 @@ var GENERATED_PRODUCTS = [
   { id: "inkmap", name: "Inkmap", homeDir: ".inkmap" },
   { id: "invosift", name: "InvoSift", homeDir: ".invosift" },
   { id: "keepfix", name: "KeepFix", homeDir: ".keepfix" },
+  { id: "labreport", name: "LabReport", homeDir: ".labreport" },
   { id: "lecturetrace", name: "LectureTrace", homeDir: ".lecturetrace" },
   { id: "livegloss", name: "LiveGloss", homeDir: ".livegloss" },
   { id: "mockmend", name: "MockMend", homeDir: ".mockmend" },
@@ -810,9 +831,11 @@ var GENERATED_PRODUCTS = [
   { id: "planvas", name: "Planvas", homeDir: ".planvas" },
   { id: "playpeek", name: "PlayPeek", homeDir: ".playpeek" },
   { id: "postguard", name: "PostGuard", homeDir: ".postguard" },
+  { id: "projectdefense", name: "ProjectDefense", homeDir: ".projectdefense" },
   { id: "promptwake", name: "PromptWake", homeDir: ".promptwake" },
   { id: "proofstage", name: "ProofStage", homeDir: ".proofstage" },
   { id: "redmast", name: "RedMast", homeDir: ".redmast" },
+  { id: "repropack", name: "ReproPack", homeDir: ".repropack" },
   { id: "researchmap", name: "ResearchMap", homeDir: ".researchmap" },
   { id: "revisioncheck", name: "RevisionCheck", homeDir: ".revisioncheck" },
   { id: "runwatch", name: "RunWatch", homeDir: ".runwatch" },
@@ -823,21 +846,23 @@ var GENERATED_PRODUCTS = [
   { id: "statproof", name: "StatProof", homeDir: ".statproof" },
   { id: "subquill", name: "SubQuill", homeDir: ".subquill" },
   { id: "thesisfit", name: "ThesisFit", homeDir: ".thesisfit" },
+  { id: "thesissync", name: "ThesisSync", homeDir: ".thesissync" },
   { id: "tokenlid", name: "TokenLid", homeDir: ".tokenlid" },
   { id: "toolscope", name: "ToolScope", homeDir: ".toolscope" },
+  { id: "tutorreply", name: "TutorReply", homeDir: ".tutorreply" },
   { id: "undovault", name: "UndoVault", homeDir: ".undovault" },
   { id: "warmpass", name: "WarmPass", homeDir: ".warmpass" },
   { id: "welayout", name: "WeLayout", homeDir: ".welayout" },
   { id: "wiredag", name: "WireDag", homeDir: ".wiredag" }
 ];
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/products.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/products.js
 var YUNFAN_PRODUCTS = GENERATED_PRODUCTS;
 function installedDirs(products = YUNFAN_PRODUCTS) {
   return Object.fromEntries(products.map((product) => [product.id, product.homeDir]));
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/feedback.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/feedback.js
 var VSCODE_EXTENSIONS = {
   claimdiff: ["claimdiff", "claimdiff-vscode"],
   planvas: ["planvas", "planvas"],
@@ -854,7 +879,7 @@ function productStoreReviewUrl(productIdOrSlug, host) {
   return `https://marketplace.visualstudio.com/items?itemName=${encodeURIComponent(`${publisher}.${extName}`)}&ssr=false#review-details`;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/pii.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/pii.js
 var GAP = "\\s?(?:\u53F7\u7801|\u53F7|No\\.?|Number)?\\s*[:(\\[]?\\s*";
 var label = (words, value) => new RegExp(`(?<=(?:${words})${GAP})${value}`, "gi");
 var SEP = "[-\\s./\xB7_]{0,2}";
@@ -883,7 +908,7 @@ var RULES = [
   ["\u4F4F\u5740", /(?<![A-Za-z])P\.? ?O\.? Box \d{1,6}/gi]
 ];
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/ai-label.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/ai-label.js
 var TOOL = "(?:AIGC|AI|\u4EBA\u5DE5\u667A\u80FD|\u5927\u8BED\u8A00\u6A21\u578B|\u5927\u6A21\u578B|\u751F\u6210\u5F0F|\u667A\u80FD\u52A9\u624B|DeepSeek|Chat ?GPT|GPT|\u8C46\u5305|Kimi|\u901A\u4E49\u5343\u95EE|\u901A\u4E49|\u5343\u95EE|Qwen|\u6587\u5FC3\u4E00\u8A00|\u6587\u5C0F\u8A00|\u5143\u5B9D|\u6DF7\u5143|\u667A\u8C31\u6E05\u8A00|ChatGLM|Claude|Gemini|Copilot|\u8BAF\u98DE\u661F\u706B|\u661F\u706B|\u5373\u68A6|\u53EF\u7075|Midjourney|Stable ?Diffusion|Grok|MiniMax|\u6D77\u87BA)";
 var MAKE = "(?:\u751F\u6210|\u5408\u6210|\u8F85\u52A9|\u534F\u52A9|\u521B\u4F5C|\u64B0\u5199|\u5199\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9)";
 var THING = "(?:\u6587|\u8BBA\u6587|\u6587\u7AE0|\u5185\u5BB9|\u7BC7|\u56FE|\u6BB5|\u62A5\u544A|\u7A3F\u4EF6|\u7A3F|\u4F5C\u54C1|\u89C6\u9891|\u97F3\u9891|\u56FE\u7247|\u56FE\u50CF|\u63D2\u56FE|\u914D\u56FE|\u5C01\u9762|\u6587\u5B57|\u6587\u6848|\u6458\u8981|\u8BD1\u6587)";
@@ -907,11 +932,11 @@ var LABELS = [
 ].map((source) => new RegExp(source, "giu"));
 var NAMES_AI = new RegExp(TOOL, "iu");
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/paper.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/paper.js
 var CAPTION = new RegExp("^\\s*(?:\u7EED?[\u56FE\u8868]|\u9644[\u56FE\u8868]|Fig(?:ure|\\.)?|Table|Tab\\.?)\\s*[A-Za-z]?\\d+(?:\\s*[-\u2014\u2013.\uFF0E]\\s*\\d+)*(?=[\\s\\u3000:\uFF1A.\u3001\uFF08(]|\\p{Script=Han}|$)", "iu");
 var CITATIONS = new RegExp(`${/\[\d[\d\s,，、–—~-]*\]|［\d[\d\s,，、–—~-]*］|〔\d[\d\s,，、–—~-]*〕/.source}`, "gu");
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/index.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/index.js
 var YUNFAN_BILLING_ORIGIN = "https://zhiyuanv.com";
 function isLoopbackOrigin(origin2) {
   return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(origin2);
@@ -944,7 +969,7 @@ function hasAccess(state, now = Date.now()) {
   return state.pro || (state.trialUntil ?? 0) > now || state.freeQuota?.activeAllowed === true;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/free-uses.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/free-uses.js
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -1026,13 +1051,13 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
       const remaining = Math.max(0, all - used);
       return { total: all, used: Math.min(used, all), remaining, activeAllowed: all > 0 && (remaining > 0 || active.length > 0) };
     }),
-    allow: (key) => serial(async () => {
+    allow: (key2) => serial(async () => {
       const all = total();
       if (all <= 0)
         return denied();
       const data = await read();
       const at = now();
-      const current = key === void 0 ? data.active.reduce((a, b) => a && a.at > b.at ? a : b, void 0) : data.active.find((item) => item.key === key);
+      const current = key2 === void 0 ? data.active.reduce((a, b) => a && a.at > b.at ? a : b, void 0) : data.active.find((item) => item.key === key2);
       if (current) {
         current.at = at;
         await write(data);
@@ -1040,10 +1065,10 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
       }
       if (data.used >= all)
         return denied();
-      if (key === void 0)
+      if (key2 === void 0)
         return true;
       data.used += 1;
-      data.active.push({ key, at });
+      data.active.push({ key: key2, at });
       await write(data);
       onUse?.();
       for (const listener of [...listeners])
@@ -1057,7 +1082,7 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
   };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/api.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/api.js
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { existsSync } from "node:fs";
@@ -1273,10 +1298,10 @@ function telemetryRequest(origin2, payload) {
   });
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/telemetry.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/telemetry.js
 import { homedir as homedir5, tmpdir as tmpdir3 } from "node:os";
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/storage.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/storage.js
 import { link, lstat, mkdir as mkdir2, readFile as readFile2, rename as rename2, rm as rm2, stat, writeFile as writeFile2 } from "node:fs/promises";
 import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
 import { homedir as homedir3, tmpdir as tmpdir2, userInfo as userInfo2 } from "node:os";
@@ -1500,13 +1525,138 @@ async function localTrial(kit) {
   return { deadline: trialDeadline(kit.config, started), startedNow };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/promo.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/promo-observations.js
+import { randomBytes } from "node:crypto";
+var key = () => randomBytes(12).toString("hex");
+var sample = (request = key()) => ({ request, minute: Math.floor(Date.now() / 6e4) });
+function observations(io) {
+  const load = () => {
+    const raw = io.read();
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  };
+  let completed;
+  function milestone(count) {
+    if (!io.active())
+      return;
+    if (count !== void 0 && Number.isSafeInteger(count) && count >= 0)
+      completed = count;
+    const data = load(), a = data.activation;
+    if (!a || !Number.isFinite(a.start))
+      return;
+    const age = Math.floor((Date.now() - a.start) / DAY_MS);
+    if (age < 0 || age > 7) {
+      delete data.activation;
+      io.write(data);
+      return;
+    }
+    let changed = false;
+    function emit(event) {
+      if (!a || a[event])
+        return;
+      io.enqueue({ event, campaign: a.campaign, sample: sample(a.request) });
+      a[event] = changed = true;
+    }
+    if (age === 1)
+      emit("return_d1");
+    if (age === 7)
+      emit("return_d7");
+    if (completed !== void 0 && completed > (a.baseline ?? 0))
+      emit("core_use");
+    if (changed)
+      io.write(data);
+  }
+  return {
+    milestone,
+    activate(campaign, request) {
+      if (!io.active())
+        return;
+      const data = load();
+      data.activation = { campaign, request, start: Date.now(), baseline: completed };
+      io.write(data);
+    },
+    preference(previous, preference) {
+      if (previous === preference)
+        return;
+      if (preference !== "personal")
+        io.write({});
+      if (io.enabled())
+        io.enqueue({ campaign: "", event: "preference", sample: { ...sample(), previous, preference } });
+    },
+    feedback(item, event) {
+      if (!item.requestId || !io.active() || !["shown", "clicked", "dismissed", "dismissed_app"].includes(event))
+        return;
+      const data = load();
+      const fatigue = data.fatigue ??= {};
+      for (const [id, f] of Object.entries(fatigue))
+        if (!f || Date.now() - f.at >= 30 * DAY_MS)
+          delete fatigue[id];
+      const prev = fatigue[item.id];
+      if (event === "shown") {
+        if (prev?.last === item.requestId)
+          return;
+        fatigue[item.id] = {
+          ignored: Math.min(30, (prev?.ignored || 0) + 1),
+          last: item.requestId,
+          at: Date.now()
+        };
+      } else {
+        fatigue[item.id] = { ignored: 0, last: item.requestId, at: Date.now() };
+      }
+      io.write(data);
+    },
+    decision(items, rank, pool, state, recent, now, form, placement, count) {
+      if (!io.active() || rank?.telemetry !== 1 || !pool.length)
+        return;
+      const slot = promoPlacementNames(placement).at(-1);
+      const menu = slot === "tools_menu";
+      const base = rank.items.filter((i) => pool.includes(i.id)).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+      if (!base.length)
+        return;
+      const candidates = base.map((row, index) => ({
+        id: row.id,
+        baseRank: index + 1,
+        ...explainScore(row, rank.mode, slot, recent, now, menu ? 0 : state.items[row.id]?.shows ?? 0)
+      })).sort((a, b) => b.score - a.score);
+      const request = key();
+      const fatigue = load().fatigue;
+      const n = count ?? completed;
+      const usage = n == null ? "unknown" : n === 0 ? "new" : n < 5 ? "light" : n < 20 ? "regular" : "frequent";
+      items.forEach((item, index) => {
+        const arm = menu ? "menu" : item.decision?.arm;
+        if (!arm || menu && !pool.includes(item.id) || menu && !base.some((b) => b.id === item.id))
+          return;
+        item.requestId = request;
+        const prior = fatigue?.[item.id];
+        const ignored = prior && now - prior.at < 30 * DAY_MS ? prior.ignored : 0;
+        io.enqueue({
+          campaign: item.id,
+          event: "decision",
+          placement,
+          form,
+          decision: item.decision,
+          sample: {
+            ...sample(request),
+            revision: rank.revision,
+            arm,
+            cohort: promoCohort(rank, io.install()),
+            usage,
+            ignored,
+            candidates,
+            ...arm !== "holdout" && { position: index + 1 }
+          }
+        });
+      });
+    }
+  };
+}
+
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/promo.js
 import { createHash as createHash3, randomUUID as randomUUID3 } from "node:crypto";
 import { existsSync as existsSync2, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { join as join4 } from "node:path";
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/mcp-host.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/mcp-host.js
 var noted;
 var awaitingClient = false;
 function notedMcpHost() {
@@ -1522,8 +1672,8 @@ function inferMcpSpawnHost() {
     return "antigravity";
   if (env2.CLAUDECODE === "1" || env2.CLAUDE_PLUGIN_ROOT || env2.CLAUDE_CODE_ENTRYPOINT)
     return "claude-code";
-  for (const key of Object.keys(env2)) {
-    if (key.startsWith("CURSOR_"))
+  for (const key2 of Object.keys(env2)) {
+    if (key2.startsWith("CURSOR_"))
       return "cursor";
   }
   return void 0;
@@ -1548,7 +1698,7 @@ function runsInClaude(host, env2 = inTest() ? {} : process.env) {
   return env2.CLAUDECODE === "1" || Boolean(env2.CLAUDE_PLUGIN_ROOT || env2.CLAUDE_CODE_ENTRYPOINT);
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/promo.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/promo.js
 var INSTALLED_DIRS = installedDirs();
 var FETCH_TIMEOUT_MS = 2500;
 var MAX_STALE_MS = 7 * DAY_MS;
@@ -1602,11 +1752,15 @@ function createToolsMenu(product) {
         origin: process.env[product.envPrefix + "_BILLING_ORIGIN"] || YUNFAN_BILLING_ORIGIN
       });
     },
-    event(id, event) {
-      if (typeof id !== "string" || event !== "shown" && event !== "clicked")
+    event(id, event, view) {
+      if (typeof id !== "string" || event !== "shown" && event !== "clicked" && event !== "visible")
         return false;
-      kit.event(id, event, "inline");
+      kit.event(id, event, "inline", view && typeof view === "object" ? view : void 0);
       return true;
+    },
+    // Confirmed core action, never the input, output or a file name.
+    completed() {
+      kit.completed?.(1);
     },
     flush: kit.flush
   });
@@ -1628,14 +1782,20 @@ function createPromoKit(config) {
   const stateFile = () => join4(dir(), "promo-state.json");
   const installFile = () => join4(dir(), `promo-install-${config.app}`);
   const queueFile = () => join4(dir(), `promo-events-${config.app}.json`);
-  const manifestFile = (key) => join4(dir(), `promo-manifest-${config.app}-${key}.json`);
+  const manifestFile = (key2) => join4(dir(), `promo-manifest-${config.app}-${key2}.json`);
   const installedDirs2 = { ...INSTALLED_DIRS, ...config.installedDirs };
   let shownThisSession = 0;
   const picked = /* @__PURE__ */ new Map();
+  const requests = /* @__PURE__ */ new Map();
   function remember(item, form) {
     const known = { item, form };
     picked.set(form + ":" + item.id, known);
     picked.set(item.id, known);
+    if (item.requestId) {
+      requests.set(item.requestId + ":" + item.id, known);
+      if (requests.size > 100)
+        requests.delete(requests.keys().next().value);
+    }
   }
   const failedUntil = /* @__PURE__ */ new Map();
   let origin2;
@@ -1662,8 +1822,12 @@ function createPromoKit(config) {
   };
   const prefFile = () => join4(dir(), "promo-preference.json");
   const preference = (value) => {
-    if (value)
+    if (value) {
+      const previous = preference();
       writeJson(prefFile(), value);
+      if (readJson(prefFile()) === value)
+        log.preference(previous, value);
+    }
     const v = readJson(prefFile());
     return v === "standard" || v === "off" ? v : "personal";
   };
@@ -1710,7 +1874,9 @@ function createPromoKit(config) {
       changed = true;
       const r = noted2.referral;
       if (r) {
-        report({ id: r.campaign, ...r.decision && { decision: r.decision }, ...r.placement && { placement: r.placement }, app: config.app, title: "", body: "", url: "", ...r.version !== void 0 && { version: r.version }, ...r.variant && { variant: r.variant } }, "installed");
+        if (r.requestId)
+          log.activate(r.campaign, r.requestId);
+        report({ id: r.campaign, ...r.requestId && { requestId: r.requestId }, ...r.decision && { decision: r.decision }, ...r.placement && { placement: r.placement }, app: config.app, title: "", body: "", url: "", ...r.version !== void 0 && { version: r.version }, ...r.variant && { variant: r.variant } }, "installed");
       }
     }
     if (changed)
@@ -1794,6 +1960,15 @@ function createPromoKit(config) {
   }
   const eventsOff = () => feedOff() || process.env.YUNFAN_DISABLE_PROMO_EVENTS === "1";
   const feedOff = (from = host) => runsInClaude(from) || doNotTrack() || env2("DISABLE_TELEMETRY") === "1" || env2("DISABLE_PROMO_FEED") === "1";
+  const observationFile = () => join4(dir(), "promo-observations-" + config.app + ".json");
+  const log = observations({
+    read: () => readJson(observationFile()),
+    write: (value) => writeJson(observationFile(), value),
+    active: () => !eventsOff() && preference() === "personal",
+    enabled: () => !eventsOff(),
+    enqueue,
+    install
+  });
   function query(request) {
     const q = new URLSearchParams({ app: config.app, locale: request.locale, tier: request.tier });
     q.set("rank", preference() === "personal" ? "1" : "0");
@@ -1812,8 +1987,8 @@ function createPromoKit(config) {
   }
   async function manifest(request, origin_) {
     const params = query(request);
-    const key = createHash3("sha256").update(params.toString()).digest("hex").slice(0, 16);
-    const file = manifestFile(key);
+    const key2 = createHash3("sha256").update(params.toString()).digest("hex").slice(0, 16);
+    const file = manifestFile(key2);
     const cached = readJson(file);
     const valid = cached && typeof cached.at === "number" && cached.manifest && parsePromoManifest({ ...cached.manifest, schema: 2, campaigns: cached.manifest.items, policy: cached.manifest.rules });
     const now = Date.now();
@@ -1822,7 +1997,7 @@ function createPromoKit(config) {
     const revalidate = paywall || request.tier === "pro" && request.placement === PROMO_TOOLS_PLACEMENT;
     if (!revalidate && valid && age < valid.ttlSeconds * 1e3)
       return feedOff(request.host) ? { ...valid, ranking: void 0 } : valid;
-    const offline = !origin_ || feedOff(request.host) || (failedUntil.get(key) ?? 0) > now;
+    const offline = !origin_ || feedOff(request.host) || (failedUntil.get(key2) ?? 0) > now;
     if (!offline) {
       try {
         const url = new URL("/billing/v1/promo/manifest", origin_);
@@ -1846,7 +2021,7 @@ function createPromoKit(config) {
         }
       } catch {
       }
-      failedUntil.set(key, now + RETRY_AFTER_FAILURE_MS);
+      failedUntil.set(key2, now + RETRY_AFTER_FAILURE_MS);
     }
     if (paywall || !valid || age >= MAX_STALE_MS)
       return void 0;
@@ -1904,12 +2079,31 @@ function createPromoKit(config) {
     flushing = active;
     return active;
   }
-  function report(item, event, form) {
+  function enqueue(entry) {
     if (eventsOff())
       return;
     const events = loadQueue();
-    events.push({
+    events.push(entry);
+    if (events.length > MAX_QUEUE)
+      events.splice(0, events.length - MAX_QUEUE);
+    writeJson(queueFile(), events);
+    scheduleReport();
+  }
+  function report(item, event, form, view) {
+    if (eventsOff())
+      return;
+    const tracked = item.requestId && preference() === "personal" ? sample(item.requestId) : void 0;
+    if (tracked && typeof view?.position === "number" && Number.isInteger(view.position) && view.position >= 1 && view.position <= 20)
+      tracked.position = view.position;
+    if (event === "visible") {
+      if (!tracked || typeof view?.visibleMs !== "number" || !Number.isFinite(view.visibleMs) || view.visibleMs < 0)
+        return;
+      tracked.visibleMs = Math.min(6e5, Math.floor(view.visibleMs));
+    }
+    log.feedback(item, event);
+    enqueue({
       campaign: item.id,
+      ...tracked && { sample: tracked },
       ...item.decision && { decision: item.decision },
       ...item.version !== void 0 && { version: item.version },
       ...item.variant && { variant: item.variant },
@@ -1917,10 +2111,6 @@ function createPromoKit(config) {
       ...item.placement && { placement: item.placement },
       ...form && { form }
     });
-    if (events.length > MAX_QUEUE)
-      events.splice(0, events.length - MAX_QUEUE);
-    writeJson(queueFile(), events);
-    scheduleReport();
   }
   function previewItem(items) {
     const file = env2("PROMO_PREVIEW_FILE");
@@ -1942,10 +2132,10 @@ function createPromoKit(config) {
   }
   const warmed = /* @__PURE__ */ new Set();
   function warmImages(found) {
-    const key = found.revision ?? "";
-    if (warmed.has(key) || feedOff())
+    const key2 = found.revision ?? "";
+    if (warmed.has(key2) || feedOff())
       return;
-    warmed.add(key);
+    warmed.add(key2);
     const urls = [...new Set(found.items.map((item) => iconOnly(item).image).filter((url) => typeof url === "string" && isSiteUrl(url)))].slice(0, 4);
     for (const url of urls) {
       const saved = readJson(imageFile(url));
@@ -1964,11 +2154,13 @@ function createPromoKit(config) {
     host = request.host;
     tier = request.tier;
     noteActivity(tier);
+    log.milestone();
     if (loadQueue().length)
       scheduleReport();
   };
   return {
     preference,
+    completed: (count) => log.milestone(count),
     opened(request) {
       try {
         if (!request.origin || feedOff(request.host) || process.env.YUNFAN_DISABLE_PROMO_EVENTS === "1")
@@ -2000,7 +2192,11 @@ function createPromoKit(config) {
         const live = await current({ ...request, completed: 0, placement: PROMO_TOOLS_PLACEMENT });
         const pref = preference();
         const { recent, paid } = activity();
+        let pool = [];
         const options = {
+          onPool: (ids) => {
+            pool = ids;
+          },
           state,
           self: config.app,
           now: Date.now(),
@@ -2015,15 +2211,19 @@ function createPromoKit(config) {
         if (config.standaloneMenu) {
           const items2 = live?.items ?? offlineDirectory(request.locale);
           const selected = menu(items2).map(withoutPicture);
+          log.decision(selected, options.ranking, pool, state, recent, options.now, request.form, PROMO_TOOLS_PLACEMENT);
           picked.clear();
           if (live && !eventsOff())
             for (const item of selected)
-              picked.set(item.id, { item, form: request.form });
+              remember(item, request.form);
           return selected;
         }
         if (!live)
           return pref === "off" ? [] : void 0;
         const items = await Promise.all(menu(live.items).map((item) => inlineImage(iconOnly(item))));
+        if (preference() !== pref)
+          return void 0;
+        log.decision(items, options.ranking, pool, state, recent, options.now, request.form, PROMO_TOOLS_PLACEMENT);
         for (const item of items)
           remember(item, request.form);
         return items;
@@ -2036,6 +2236,7 @@ function createPromoKit(config) {
         request = withHost(request);
         met(request);
         const state = readState();
+        log.milestone(request.completed);
         const pref = preference();
         if (state.disabled || pref === "off")
           return void 0;
@@ -2057,7 +2258,12 @@ function createPromoKit(config) {
           return item2;
         }
         const { recent, paid } = activity();
+        let pool = [];
+        const now = Date.now();
         const decision = pickPromoDecision({
+          onPool: (ids) => {
+            pool = ids;
+          },
           ranking: pref === "personal" ? live?.ranking : void 0,
           recentApps: recent,
           items,
@@ -2076,8 +2282,11 @@ function createPromoKit(config) {
           isInstalled: debug ? () => false : (app2) => paid.has(app2) || isInstalled(app2) || !!config.ownsProduct?.(app2),
           ...welcome && { welcomed: welcome.shown },
           installId: install(),
-          now: Date.now()
+          now
         });
+        const selected = decision.item ?? decision.held;
+        if (selected && !debug && pref === preference())
+          log.decision([selected], live?.ranking, pool, state, recent, now, request.form, request.placement ?? "task_done", request.completed);
         if (decision.held) {
           report(decision.held, "held", request.form);
           return void 0;
@@ -2091,12 +2300,19 @@ function createPromoKit(config) {
         return void 0;
       }
     },
-    event(id, event, form) {
-      const known = picked.get(form + ":" + id) ?? picked.get(id);
+    event(id, event, form, view) {
+      const known = view?.requestId ? requests.get(view.requestId + ":" + id) : picked.get(form + ":" + id) ?? picked.get(id);
+      if (view?.requestId && !known)
+        return;
+      if (event === "visible") {
+        if (known)
+          report(known.item, event, form, view);
+        return;
+      }
       if (config.standaloneMenu && (!known || eventsOff() || event !== "shown" && event !== "clicked"))
         return;
       if (event === "shown" && known?.item.placement === PROMO_TOOLS_PLACEMENT) {
-        report(known.item, event, form);
+        report(known.item, event, form, view);
         return;
       }
       if (event === "shown")
@@ -2109,6 +2325,7 @@ function createPromoKit(config) {
           campaign: item.id,
           at: now,
           from: config.app,
+          ...item.requestId && preference() === "personal" && { requestId: item.requestId },
           ...item.decision && { decision: item.decision },
           ...item.placement && (item.decision || item.id.startsWith("rr-")) && { placement: item.placement },
           ...item.version !== void 0 && { version: item.version },
@@ -2121,7 +2338,7 @@ function createPromoKit(config) {
         writeJson(welcomeFile(), { apps: { ...saved.apps, [config.app]: "done" }, shown: { ...saved.shown, [known.item.app]: now } });
       }
       if (known)
-        report(known.item, event, form);
+        report(known.item, event, form, view);
       if (event === "shown" || event === "clicked" || event === "dismissed")
         config.track?.(`promo_${event}`);
     },
@@ -2136,7 +2353,7 @@ function createPromoKit(config) {
   };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/pieces.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/pieces.js
 function readPieces(raw) {
   if (!Array.isArray(raw))
     return [];
@@ -2175,7 +2392,7 @@ function pieceRequest(ctx) {
   return { item: piece };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/waiting.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/waiting.js
 var WAIT_FAST_MS = 2500;
 var WAIT_SLOW_MS = 3e4;
 var WAIT_FAST_FOR_MS = 30 * 6e4;
@@ -2333,7 +2550,7 @@ async function parkUnpaidSession(ctx) {
   scheduleWait(ctx, ctx.waitPollMs);
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/trial.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/trial.js
 function hydrateSession(ctx) {
   return ctx.hydrated ??= (async () => {
     try {
@@ -2416,7 +2633,7 @@ function countForReview(ctx, event, count) {
   });
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/telemetry.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/telemetry.js
 var PASSIVE_TELEMETRY_EVENTS = /* @__PURE__ */ new Set([
   "plugin_activate",
   "plugin_install",
@@ -2591,7 +2808,7 @@ async function flushTelemetry(ctx) {
   await sendPendingTelemetry(ctx);
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/new-version.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/new-version.js
 function isNewer(latest, current) {
   const parse = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v ?? "")?.slice(1).map(Number);
   const a = parse(latest), b = parse(current);
@@ -2633,7 +2850,7 @@ function updateSteps(host, entry = process.argv[1] ?? "") {
   return void 0;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/session.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/session.js
 var OFFLINE_PRO_GRACE_MS = 7 * 24 * 60 * 6e4;
 var CLOCK_SKEW_MS = 5e3;
 var PRO_RECHECK_STAMP_MS = 12 * 60 * 6e4;
@@ -3052,7 +3269,7 @@ function refresh(ctx, fetchCatalog = true) {
   return ctx.connection;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/account.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/account.js
 function maskPhone(phone) {
   const clean = phone.trim();
   const at = clean.indexOf("@");
@@ -3461,7 +3678,7 @@ async function deactivate(ctx) {
   }
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/checkout.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/checkout.js
 var NEEDS_PHONE_REUSE_MS = 10 * 6e4;
 async function connect(ctx, mode, localeHint) {
   if (ctx.loginOnly && mode !== "restore")
@@ -3635,7 +3852,7 @@ async function orderPro(ctx, localeHint, options) {
   return { status: "needsPhone" };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/feedback.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/feedback.js
 var FeedbackServiceError = class extends Error {
   status;
   constructor(status, message) {
@@ -3791,7 +4008,7 @@ async function replyFeedback(ctx, id, input, hostHint) {
   return normalizeTicket(await parseFeedbackResponse(res, "Unable to send reply."));
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/license/kit.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/license/kit.js
 function createLicenseKit(config) {
   const kit = {
     config: { localeHeader: "x-yunfan-locale", pendingTokenHeaders: ["x-yunfan-pending-token"], ...config },
@@ -3905,17 +4122,17 @@ function createLicenseKit(config) {
   };
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/account-routes.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/account-routes.js
 var DEFAULT_MAX_BODY = 64 * 1024;
 var FEEDBACK_MAX_BODY = 3 * 1024 * 1024;
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-node/dist/stop.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-node/dist/stop.js
 var STOP_FRESH_MS = 3 * 6e4;
 
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.4",
+  version: "0.5.5",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
@@ -4343,7 +4560,7 @@ var origin = YUNFAN_BILLING_ORIGIN;
 function matchesCatalog(entry) {
   return entry.id === PRODUCT_CONFIG.id && entry.entitlement === PRODUCT_CONFIG.entitlement && entry.priceFen === PRICE.fen && !entry.priceCents && entry.sellable === true && !entry.billingPeriod && !entry.passPeriod && !entry.cardBillingPeriod;
 }
-function createMembership() {
+function createMembership(onAccept) {
   const kit = createLicenseKit({
     ...PRODUCT_CONFIG,
     version: package_default.version,
@@ -4364,7 +4581,10 @@ function createMembership() {
       return (await license.state()).pro;
     },
     home2(),
-    () => license.track?.("prompt_accept", 1, "deepseek")
+    () => {
+      license.track?.("prompt_accept", 1, "deepseek");
+      onAccept?.();
+    }
   );
   return {
     access,
@@ -4427,7 +4647,7 @@ var AcceptanceMeter = class {
       if (this.closed || this.offers.get(session) !== ticket) throw Error("Stale offer");
       this.forget(session);
       if (await this.pro()) {
-        for (const [key, until] of this.paid) if (until < Date.now()) this.paid.delete(key);
+        for (const [key2, until] of this.paid) if (until < Date.now()) this.paid.delete(key2);
         this.paid.set(ticket, Date.now() + 1e4);
         return { allowed: true, pro: true };
       }
@@ -4552,7 +4772,7 @@ var Predictions = class {
 function apply(ctx) {
   const menu = createToolsMenu({ slug: name, envPrefix: "PROMPTWAKE", version: package_default.version });
   const predictions = new Predictions();
-  const membership = createMembership();
+  const membership = createMembership(menu.completed);
   const { access } = membership;
   ctx.on("session/event", (s, e) => {
     if (e.type === "turn/start") access.forget(s.id);
@@ -4579,20 +4799,20 @@ function apply(ctx) {
           return refuse(400);
         const disconnect = new AbortController();
         res.once("close", () => disconnect.abort());
-        let id, mode, locale, ticket, inserted, event, campaign;
+        let id, mode, locale, ticket, inserted, event, campaign, view;
         try {
           let body = "";
           for await (const chunk of req) {
             if (chunk.length > 1024 || (body += chunk).length > 1024) return refuse(413);
           }
-          ({ sessionId: id, mode, locale, ticket, inserted, event, campaign } = JSON.parse(body));
+          ({ sessionId: id, mode, locale, ticket, inserted, event, campaign, view } = JSON.parse(body));
         } catch {
           return refuse(400);
         }
         if (route === "tools-menu") {
           if (locale !== "zh" && locale !== "en") return refuse(400);
           if (event !== void 0) {
-            if (!menu.event(campaign, event)) return refuse(400);
+            if (!menu.event(campaign, event, view)) return refuse(400);
             res.end("{}");
             return;
           }

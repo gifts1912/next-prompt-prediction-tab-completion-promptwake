@@ -30,7 +30,7 @@ module.exports = __toCommonJS(client_exports);
 // packages/harness/src/panel.ts
 var import_react2 = require("react");
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/recommendation.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/recommendation.js
 var record = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 var integer = (x, lo, hi) => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 var app = (x) => typeof x === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x);
@@ -42,15 +42,21 @@ function parseTrace(raw) {
     return;
   return { source: raw.source, revision: raw.revision, pool: raw.pool, probability: raw.probability, arm };
 }
-function rankedScore(item, mode, slot, recent, now, shows) {
+function explainScore(item, mode, slot, recent, now, shows) {
   const weight = item.priority ?? 0;
-  if (mode === "fixed" || mode === "manual")
-    return weight;
-  const peers = item.related.filter((key2) => recent[key2] > 0 && recent[key2] <= now && now - recent[key2] < 30 * 864e5).length;
-  return weight * (mode === "smart" ? 0.35 : 1) + Math.min(24, peers * 8) + (item.bonus[slot] ?? 0) - Math.min(30, shows * 12);
+  const adaptive = mode === "hybrid" || mode === "smart";
+  const peers = adaptive ? item.related.filter((key2) => recent[key2] > 0 && recent[key2] <= now && now - recent[key2] < 30 * 864e5).length : 0;
+  const interest = Math.min(24, peers * 8);
+  const learned = adaptive ? item.bonus[slot] ?? 0 : 0;
+  const fatigue = adaptive ? Math.min(30, shows * 12) : 0;
+  const score = weight * (mode === "smart" ? 0.35 : 1) + interest + learned - fatigue;
+  return { weight, interest, learned, fatigue, score };
+}
+function rankedScore(...args) {
+  return explainScore(...args).score;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/promo.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/promo.js
 function emptyPromoState() {
   return { lastShown: {}, items: {} };
 }
@@ -92,6 +98,7 @@ function readPromoState(raw) {
       (state.referrals ??= {})[app2] = {
         campaign: r.campaign,
         at: r.at,
+        ...typeof r.requestId === "string" && /^[a-f0-9]{24}$/.test(r.requestId) && { requestId: r.requestId },
         ...parseTrace(r.decision) && { decision: parseTrace(r.decision) },
         ...typeof r.placement === "string" && PLACEMENT.test(r.placement) && { placement: r.placement },
         ...finite(r.version) && { version: r.version },
@@ -267,6 +274,7 @@ function sanitizePromoItems(raw) {
       title,
       body,
       url: e.url,
+      ...typeof e.requestId === "string" && /^[a-f0-9]{24}$/.test(e.requestId) && { requestId: e.requestId },
       ...cta && { cta },
       ...img && { image: img },
       ...img && typeof e.imageRatio === "string" && RATIO.test(e.imageRatio) && { imageRatio: e.imageRatio },
@@ -313,7 +321,9 @@ function pickPromoTools(pick) {
     const list2 = tools.map((i) => ({ ...i, priority: rankedScore(i, rank.mode, PROMO_TOOLS_PLACEMENT, pick.recentApps ?? {}, pick.now, 0) })).sort((a, b) => b.priority - a.priority);
     entries = [...pick.items.filter((i) => i.app === "zhiyuanv"), ...rank.mode === "fixed" ? list2.slice(0, 1) : list2];
   }
-  return entries.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
+  const eligibleTools = entries.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app));
+  pick.onPool?.(eligibleTools.map((i) => i.id));
+  return eligibleTools.slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
 }
 function applyPromoEvent(state, id, event2, form, now, app2) {
   const seen = state.items[id] ?? { shows: 0 };
@@ -351,17 +361,18 @@ function attributedUrl(item) {
     const url = new URL(item.url);
     if (!ID.test(item.id))
       return item.url;
+    const tag = item.requestId && /^[0-9a-f]{24}$/.test(item.requestId) && item.id.length <= 38 ? item.id + "-r" + item.requestId : item.id;
     if (!url.search)
-      url.searchParams.set("promo", item.id);
+      url.searchParams.set("promo", tag);
     else if (!url.hash)
-      url.hash = `promo=${item.id}`;
+      url.hash = `promo=${tag}`;
     return url.href;
   } catch {
     return item.url;
   }
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/pii.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/pii.js
 var GAP = "\\s?(?:\u53F7\u7801|\u53F7|No\\.?|Number)?\\s*[:(\\[]?\\s*";
 var label = (words, value) => new RegExp(`(?<=(?:${words})${GAP})${value}`, "gi");
 var SEP = "[-\\s./\xB7_]{0,2}";
@@ -390,7 +401,7 @@ var RULES = [
   ["\u4F4F\u5740", /(?<![A-Za-z])P\.? ?O\.? Box \d{1,6}/gi]
 ];
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/ai-label.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/ai-label.js
 var TOOL = "(?:AIGC|AI|\u4EBA\u5DE5\u667A\u80FD|\u5927\u8BED\u8A00\u6A21\u578B|\u5927\u6A21\u578B|\u751F\u6210\u5F0F|\u667A\u80FD\u52A9\u624B|DeepSeek|Chat ?GPT|GPT|\u8C46\u5305|Kimi|\u901A\u4E49\u5343\u95EE|\u901A\u4E49|\u5343\u95EE|Qwen|\u6587\u5FC3\u4E00\u8A00|\u6587\u5C0F\u8A00|\u5143\u5B9D|\u6DF7\u5143|\u667A\u8C31\u6E05\u8A00|ChatGLM|Claude|Gemini|Copilot|\u8BAF\u98DE\u661F\u706B|\u661F\u706B|\u5373\u68A6|\u53EF\u7075|Midjourney|Stable ?Diffusion|Grok|MiniMax|\u6D77\u87BA)";
 var MAKE = "(?:\u751F\u6210|\u5408\u6210|\u8F85\u52A9|\u534F\u52A9|\u521B\u4F5C|\u64B0\u5199|\u5199\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9)";
 var THING = "(?:\u6587|\u8BBA\u6587|\u6587\u7AE0|\u5185\u5BB9|\u7BC7|\u56FE|\u6BB5|\u62A5\u544A|\u7A3F\u4EF6|\u7A3F|\u4F5C\u54C1|\u89C6\u9891|\u97F3\u9891|\u56FE\u7247|\u56FE\u50CF|\u63D2\u56FE|\u914D\u56FE|\u5C01\u9762|\u6587\u5B57|\u6587\u6848|\u6458\u8981|\u8BD1\u6587)";
@@ -414,10 +425,10 @@ var LABELS = [
 ].map((source) => new RegExp(source, "giu"));
 var NAMES_AI = new RegExp(TOOL, "iu");
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/paper.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/paper.js
 var CITATIONS = new RegExp(`${/\[\d[\d\s,，、–—~-]*\]|［\d[\d\s,，、–—~-]*］|〔\d[\d\s,，、–—~-]*〕/.source}`, "gu");
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-core/dist/index.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-core/dist/index.js
 var YUNFAN_BILLING_ORIGIN = "https://zhiyuanv.com";
 function isLoopbackOrigin(origin) {
   return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(origin);
@@ -435,29 +446,47 @@ function billingFlowUrl(raw, origin, mode, legacy = false) {
 }
 var DAY_MS = 24 * 60 * 60 * 1e3;
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/menu-visibility.js
-function observePromoView(node, shown) {
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/menu-visibility.js
+function observePromoView(node, shown, duration) {
   if (typeof window.IntersectionObserver !== "function")
     return () => {
     };
   let timer;
   let port;
   let since;
-  let done = false;
+  let done = false, counted = false, total = 0, last = -1;
+  const publish = (ms) => {
+    const value = Math.min(6e5, Math.floor(ms));
+    if (counted && duration && value > last) {
+      last = value;
+      duration(value);
+    }
+  };
+  const pause = () => {
+    if (since === void 0)
+      return;
+    total += performance.now() - since;
+    since = void 0;
+    publish(total);
+  };
   const cancel = () => {
     clearTimeout(timer);
     port?.close();
     port = void 0;
-    since = void 0;
+    pause();
   };
   const commit = () => {
-    if (!done && node.isConnected && !document.hidden && !node.closest("[hidden]")) {
-      stop();
+    if (!done && !counted && node.isConnected && !document.hidden && !node.closest("[hidden]")) {
+      counted = true;
       shown();
+      if (!duration)
+        stop();
     }
   };
   const check = () => {
-    if (done || !node.isConnected || document.hidden)
+    if (!node.isConnected)
+      return stop();
+    if (done || document.hidden)
       return cancel();
     const r = node.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -468,12 +497,17 @@ function observePromoView(node, shown) {
       if (done)
         return;
       if (!visible)
-        since = void 0;
+        pause();
       else
         since ??= performance.now();
       if (since !== void 0 && performance.now() - since >= 1e3)
         commit();
-      else
+      if (counted && since !== void 0 && duration) {
+        const elapsed = total + performance.now() - since;
+        if (last < 0 || elapsed - last >= 1e4)
+          publish(elapsed);
+      }
+      if (!done)
         timer = setTimeout(check, visible ? 200 : 400);
     };
     const style = window.getComputedStyle(node);
@@ -504,23 +538,30 @@ function observePromoView(node, shown) {
       observer.observe(node);
   };
   const click = (event2) => {
-    if (event2.isTrusted)
+    if (event2.isTrusted) {
       commit();
+      if (duration)
+        publish(total + (since === void 0 ? 0 : performance.now() - since));
+    }
   };
   function stop() {
+    if (done)
+      return;
     done = true;
     cancel();
     observer.disconnect();
+    window.removeEventListener("pagehide", cancel);
     node.removeEventListener("click", click, true);
     document.removeEventListener("visibilitychange", refresh);
   }
+  window.addEventListener("pagehide", cancel);
   node.addEventListener("click", click, true);
   document.addEventListener("visibilitychange", refresh);
   refresh();
   return stop;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/notehandoff.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/notehandoff.js
 var ZHIYUAN_SITE_APP = "zhiyuanv";
 var NOTE_HANDOFF_APP = "noterecall";
 var ZHIYUAN_SITE_PARTS = [
@@ -588,7 +629,7 @@ function productIcon(product) {
   return img;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/promo.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/promo.js
 var LABELS2 = {
   zh: { sponsored: "\u63A8\u5E7F", close: "\u5173\u95ED", more: "\u66F4\u591A", dismissApp: "\u4E0D\u518D\u63A8\u8350\u8FD9\u4E2A\u4EA7\u54C1" },
   en: { sponsored: "Promoted", close: "Close", more: "More", dismissApp: "Don't recommend this product" }
@@ -610,6 +651,11 @@ function showPromo(parent, view) {
   const root = el("aside", `yf-promo yf-promo-${view.form}`);
   root.setAttribute("role", "complementary");
   root.setAttribute("aria-label", labels.sponsored);
+  const notify = (event2, visibleMs) => {
+    if (!item.requestId)
+      return view.onEvent(event2);
+    view.onEvent(event2, { requestId: item.requestId, position: 1, visibleMs });
+  };
   let gone = false;
   let menuOpen = false;
   let stopView = () => {
@@ -628,7 +674,7 @@ function showPromo(parent, view) {
   go.title = `${item.title}
 ${item.body}`;
   go.addEventListener("click", () => {
-    view.onEvent("clicked");
+    notify("clicked");
     view.open(attributedUrl(item));
     remove();
   });
@@ -652,7 +698,7 @@ ${item.body}`;
     menu.append(button);
   };
   entry(labels.dismissApp || dismissAppLabel(), () => {
-    view.onEvent("dismissed_app");
+    notify("dismissed_app");
     view.onNever?.("app");
   });
   const setMenu = (open, focus = false) => {
@@ -681,7 +727,7 @@ ${item.body}`;
   close.title = labels.close;
   close.setAttribute("aria-label", labels.close);
   close.addEventListener("click", () => {
-    view.onEvent("dismissed");
+    notify("dismissed");
     remove();
   });
   const corner = el("div", "yf-promo-corner");
@@ -692,14 +738,16 @@ ${item.body}`;
     body.append(el("span", "yf-promo-cta", (item.cta || item.title).replace(/\s*→$/, "") + " \u2192"));
   root.append(go, productIcon(item), body);
   parent.append(root);
-  if (item.placement === "tools_menu" || window.parent !== window && typeof window.IntersectionObserver === "function" && item.placement !== "paywall")
-    stopView = observePromoView(root, () => view.onEvent("shown"));
+  if (item.requestId && typeof window.IntersectionObserver === "function") {
+    stopView = observePromoView(root, () => notify("shown"), (ms) => notify("visible", ms));
+  } else if (item.placement === "tools_menu" || window.parent !== window && typeof window.IntersectionObserver === "function" && item.placement !== "paywall")
+    stopView = observePromoView(root, () => notify("shown"));
   else
-    view.onEvent("shown");
+    notify("shown");
   return remove;
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/more-tools.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/more-tools.js
 async function fetchToolsMenu(path, locale, headers, signal) {
   const res = await fetch(path, {
     method: "POST",
@@ -713,10 +761,10 @@ async function fetchToolsMenu(path, locale, headers, signal) {
   return sanitizePromoItems((await res.json()).tools);
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/feedback.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/feedback.js
 var MAX_IMAGE_BYTES = 512 * 1024;
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/dist/promo-moments.js
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/dist/promo-moments.js
 var VIEW_TIMINGS = { viewedMs: 5e3, busyRetryMs: 1e3, busyGiveUpMs: 10 * 6e4 };
 
 // packages/harness/src/recommend.ts
@@ -757,17 +805,18 @@ function Related({ zh: zh2 }) {
           open(url) {
             if (isSiteUrl(url)) window.open(url, "_blank", "noopener,noreferrer");
           },
-          onEvent(event2) {
-            if (event2 === "shown" || event2 === "clicked") {
+          onEvent(event2, view) {
+            if (event2 === "shown" || event2 === "clicked" || event2 === "visible") {
               void fetch("/promptwake/tools-menu", {
                 method: "POST",
                 redirect: "error",
                 keepalive: true,
                 headers: { "content-type": "application/json", "x-promptwake": "1" },
-                body: JSON.stringify({ locale: zh2 ? "zh" : "en", campaign: item.id, event: event2 })
+                body: JSON.stringify({ locale: zh2 ? "zh" : "en", campaign: item.id, event: event2, view: view && { ...view, position: items.indexOf(item) + 1 } })
               }).catch(() => {
               });
             }
+            if (event2 === "visible") return;
             try {
               localStorage.setItem(
                 key,
@@ -796,7 +845,7 @@ function Related({ zh: zh2 }) {
   });
 }
 
-// ../../../../../../Users/lhy/Workspace/yunfan-reco-1230/packages/kit-web/promo.css
+// ../../../../../../../Workspace/yunfan-reco-1230/packages/kit-web/promo.css
 var promo_default = '/* A cross-promotion recommendation (src/promo.ts), the same look as `.bundle-card` in account.css: icon, title and a line\n   under it, clicked as a whole. In the corner of the card are the tag that says it is a promotion, the menu and \xD7.\n   Colours come from the page\'s own (`--ui-*`), or from --yf-promo-* variables where a plugin sets them. */\n.yf-promo {\n  --promo-accent: var(--yf-promo-accent, var(--ui-primary, #2563eb));\n  --promo-solid: var(--ui-solid, Canvas);\n  position: relative;\n  display: grid;\n  grid-template-columns: 40px minmax(0, 1fr);\n  column-gap: 12px;\n  align-items: center;\n  margin: 12px 0 0;\n  padding: 14px 10px 14px 14px;\n  border: 1px solid color-mix(in srgb, var(--promo-accent) 32%, var(--ui-border, rgba(127, 127, 127, 0.35)));\n  border-radius: 12px;\n  background: linear-gradient(135deg, color-mix(in srgb, var(--promo-accent) 13%, var(--promo-solid)), color-mix(in srgb, var(--promo-accent) 4%, var(--promo-solid))) var(--promo-solid);\n  color: inherit;\n  font-size: 13px;\n  line-height: 1.5;\n  text-align: left;\n  transition: border-color 0.12s ease;\n}\n.yf-promo:has(.yf-promo-open:hover) { border-color: var(--promo-accent); }\n.yf-promo-popup { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }\n\n/* The button that opens the product\'s page: over the whole card, with the corner above it. */\n.yf-promo-open { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }\n.yf-promo-body { min-width: 0; overflow-wrap: anywhere; }\n/* A card is a note, whatever the backend wrote: the longest title takes two lines and the longest text three, the rest is\n   cut with an ellipsis (the whole text is in the card\'s tooltip). */\n.yf-promo-title, .yf-promo-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }\n.yf-promo-title { font-size: 14px; font-weight: 700; line-height: 1.35; -webkit-line-clamp: 2; }\n.yf-promo-text { margin: 3px 0 0; padding-right: 4px; font-size: 12.5px; line-height: 1.45; opacity: 0.85; -webkit-line-clamp: 3; }\n@media (max-width: 640px), (max-height: 520px) {\n  .yf-promo { padding-top: 12px; padding-bottom: 12px; }\n}\n\n/* Floated, so the title keeps clear of it whatever the tag\'s length in this language. */\n.yf-promo-corner { position: relative; z-index: 2; float: right; display: flex; align-items: center; height: 24px; margin: -5px 0 -2px 8px; }\n.yf-promo-tag { margin-right: 4px; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; line-height: 1.5; opacity: 0.75; background: rgba(127, 127, 127, 0.18); pointer-events: none; }\n.yf-promo-more, .yf-promo-close { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; line-height: 1; cursor: pointer; opacity: 0.6; }\n.yf-promo-more { font-size: 15px; }\n.yf-promo-close { font-size: 18px; }\n.yf-promo-more:hover, .yf-promo-close:hover, .yf-promo-more[aria-expanded="true"] { opacity: 1; background: rgba(127, 127, 127, 0.18); }\n\n/* The choice that silences more than this card. */\n.yf-promo-menu {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 4px);\n  display: flex;\n  flex-direction: column;\n  width: max-content;\n  max-width: min(280px, calc(100vw - 48px));\n  padding: 4px;\n  border: 1px solid var(--yf-promo-border, rgba(127, 127, 127, 0.35));\n  border-radius: 8px;\n  background: var(--yf-promo-menu-bg, var(--promo-solid));\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);\n}\n.yf-promo-menu[hidden] { display: none; }\n.yf-promo-menu-item { padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }\n.yf-promo-menu-item:hover, .yf-promo-menu-item:focus-visible { background: rgba(127, 127, 127, 0.18); outline: none; }\n.yf-promo :is(.yf-promo-open, .yf-promo-more, .yf-promo-close):focus-visible { outline: 2px solid var(--promo-accent); outline-offset: 1px; }\n\n/* The "more tools" entries in the account panel (src/more-tools.ts). */\n#account-panel .account-tools { padding: 8px 10px 10px; border-top: 1px solid var(--ui-border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }\n#account-panel .account-tools p { margin: 0 8px 2px; font-size: 11px; color: var(--ui-muted); }\n#account-panel .bundle-card { box-sizing: border-box; width: 100%; margin: 4px 0; padding: 12px; font: inherit; text-align: left; cursor: pointer; }\n#account-panel:has(.phone-sign-in, .wechat-pay) > .account-tools { display: none; }\n\n/* A slot that keeps its card in view: put `class="yf-promo-dock"` on the element a page gives to `createPromoMoments`\n   when that element sits at the end of a long page. The card then stays at the bottom of the window wherever the page\n   is scrolled, on a solid background, so a recommendation that is counted as shown was in fact on screen. A slot near\n   the top of a page needs none of this. */\n.yf-promo-dock { position: sticky; bottom: 12px; z-index: 5; margin-left: auto; max-width: min(420px, calc(100% - 16px)); color: var(--ui-text, CanvasText);\n  --yf-promo-border: var(--ui-border-strong, rgba(127, 127, 127, 0.5)); --yf-promo-bg: var(--ui-solid, Canvas); --yf-promo-accent: var(--ui-primary, #2563eb); }\n.yf-promo-dock:empty { display: none; }\n.yf-promo-dock:has(.yf-promo-inline) { max-width: none; }\n.yf-promo-dock .yf-promo { margin: 0; }\n/* While the account panel or the paywall is open the card waits out of sight instead of showing half of itself. */\nbody:has(#account-panel:not([hidden])) .yf-promo-dock, body:has(#upgrade:not([hidden])) .yf-promo-dock { visibility: hidden; }\n/* A narrow or short panel (an editor\'s side panel, DeepSeek Harness): the docked card is narrower too. */\n@media (max-width: 640px), (max-height: 520px) {\n  .yf-promo-dock { max-width: min(340px, calc(100% - 16px)); }\n}\n\n/* The one a new user is meant to see (src/promo-welcome.ts): at the top in the middle, under the page\'s bar, a little\n   larger and with the accent as its edge. Its top is set by the script. */\n.yf-promo-welcome { position: fixed; z-index: 38; left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); color: var(--ui-text, CanvasText);\n  --yf-promo-bg: var(--ui-solid, Canvas); --yf-promo-accent: var(--ui-primary, #2563eb); }\n.yf-promo-welcome .yf-promo.yf-promo { margin: 0; border-color: var(--yf-promo-accent); box-shadow: 0 10px 36px rgba(0, 0, 0, 0.2); }\n.yf-promo-welcome .yf-promo .yf-promo-title { font-size: 15.5px; }\n.yf-promo-welcome .yf-promo .yf-promo-text { font-size: 13.5px; }\nbody:has(#account-panel:not([hidden])) .yf-promo-welcome, body:has(#upgrade:not([hidden])) .yf-promo-welcome { visibility: hidden; }\n\n.yf-tools-toggle {\n  border: 1px solid var(--ui-border); background: var(--ui-solid); color: var(--ui-text);\n  font: inherit; border-radius: 7px; padding: 4px 10px; white-space: nowrap; cursor: pointer;\n}\n.yf-tools-toggle:hover, .yf-tools-toggle[aria-expanded="true"] { background: var(--ui-hover); }\n.yf-tools-panel {\n  position: absolute; right: 0; top: calc(100% + 7px); z-index: 41;\n  box-sizing: border-box; width: min(330px, calc(100vw - 32px)); max-height: min(420px, 68vh);\n  background: var(--ui-solid); color: var(--ui-text); overflow: auto;\n  border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: 0 8px 26px #0002;\n}\n.yf-tools-panel .account-tools { border-top: 0; }\n\n#account-panel .account-promo-pref:not([hidden]) {\n  display: flex; align-items: center; justify-content: space-between; gap: 8px;\n  padding: 8px 16px; font-size: 12px; color: var(--ui-muted); border-top: 1px solid var(--ui-border);\n}\n#account-panel .account-promo-pref select {\n  max-width: 55%; padding: 4px 6px; font: inherit; color: inherit; background: transparent;\n  border-radius: 6px; border: 1px solid var(--ui-border);\n}\n#account-panel:has(.phone-sign-in, .wechat-pay) > .account-promo-pref:not([hidden]) { display: none; }\n\n/* The standalone menu sits outside the account panel and inherits the host\'s button styles. */\n.yf-tools-panel .account-tools { display: grid; gap: 6px; padding: 7px; }\n.yf-tools-panel .account-tools > button {\n  position: relative; display: grid; gap: 4px; width: 100%; padding: 11px 30px 11px 12px;\n  border: 1px solid var(--ui-border, #8884); border-radius: 8px; margin: 0;\n  text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer;\n  background: var(--ui-solid, Canvas); color: var(--ui-text, CanvasText); font: inherit;\n}\n.yf-tools-panel .account-tools > button:is(:hover,:focus-visible) { background: var(--ui-hover, #8882); }\n.yf-tools-panel .account-tools strong { font-size: 14px; font-weight: 650; line-height: 1.4; }\n.yf-tools-panel .account-tools span { font-size: 13px; font-weight: 400; line-height: 1.5; opacity: .82; }\n.yf-tools-panel .account-tools > button::after { content: "\u2197"; position: absolute; top: 8px; right: 11px; opacity: .75; }\n';
 
 // packages/harness/src/predict.ts
@@ -1264,7 +1313,7 @@ var import_react4 = require("react");
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.4",
+  version: "0.5.5",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
