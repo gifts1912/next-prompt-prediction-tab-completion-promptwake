@@ -515,21 +515,25 @@ function assignExperiment(installId, experiment) {
 var PROMO_DONE_PLACEMENT = "task_done";
 var PROMO_VIEW_PLACEMENT = "view_opened";
 var PROMO_WELCOME_PLACEMENT = "first_open";
+var PROMO_PAYWALL_PLACEMENT = "paywall";
 var PROMO_TOOLS_PLACEMENT = "tools_menu";
 function promoPlacementNames(placement) {
   if (!placement)
     return [];
-  return placement === PROMO_VIEW_PLACEMENT || placement === PROMO_WELCOME_PLACEMENT || placement === PROMO_TOOLS_PLACEMENT || placement === PROMO_DONE_PLACEMENT ? [placement] : [placement, PROMO_DONE_PLACEMENT];
+  return placement === PROMO_VIEW_PLACEMENT || placement === PROMO_WELCOME_PLACEMENT || placement === PROMO_PAYWALL_PLACEMENT || placement === PROMO_TOOLS_PLACEMENT || placement === PROMO_DONE_PLACEMENT ? [placement] : [placement, PROMO_DONE_PLACEMENT];
+}
+function excludedInstallation(item, pick) {
+  return item.audience?.excludeInstalled?.some((app) => pick.state.used?.[app] !== void 0 || pick.isInstalled(app)) ?? false;
 }
 function eligible(item, pick) {
   const { rules, state, now } = pick;
   if (item.app === pick.self || pick.isInstalled(item.app) || state.apps?.[item.app])
     return false;
-  if (item.audience?.excludeInstalled?.some((app) => pick.isInstalled(app)))
+  if (excludedInstallation(item, pick))
     return false;
   if (item.placements && !promoPlacementNames(pick.placement).some((name2) => item.placements.includes(name2)))
     return false;
-  if (!item.placements && (pick.explicitPlacement || pick.placement === PROMO_VIEW_PLACEMENT || pick.placement === PROMO_WELCOME_PLACEMENT))
+  if (!item.placements && (pick.explicitPlacement || pick.placement === PROMO_PAYWALL_PLACEMENT || pick.placement === PROMO_VIEW_PLACEMENT || pick.placement === PROMO_WELCOME_PLACEMENT))
     return false;
   if (item.forms && !item.forms.includes(pick.form))
     return false;
@@ -611,7 +615,7 @@ function pickPromoTools(pick) {
   if (state.disabled)
     return [];
   const apps = /* @__PURE__ */ new Set();
-  return pick.items.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
+  return pick.items.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
 }
 function applyPromoEvent(state, id, event, form, now, app) {
   const seen = state.items[id] ?? { shows: 0 };
@@ -1487,12 +1491,28 @@ function createToolsMenu(product) {
     version: product.version,
     standaloneMenu: true
   });
-  return (locale, host) => kit.tools({
+  const load = (locale, host) => kit.tools({
     form: "inline",
     tier: "trial",
     locale,
-    host: process.env[product.envPrefix + "_HOST"] || notedMcpHost() || host || "browser",
+    host,
     origin: process.env[product.envPrefix + "_BILLING_ORIGIN"] || YUNFAN_BILLING_ORIGIN
+  });
+  return Object.assign(load, {
+    opened() {
+      kit.opened?.({
+        host: "deepseek-harness",
+        tier: "trial",
+        origin: process.env[product.envPrefix + "_BILLING_ORIGIN"] || YUNFAN_BILLING_ORIGIN
+      });
+    },
+    event(id, event) {
+      if (typeof id !== "string" || event !== "shown" && event !== "clicked")
+        return false;
+      kit.event(id, event, "inline");
+      return true;
+    },
+    flush: kit.flush
   });
 }
 function offlineDirectory(locale) {
@@ -1636,6 +1656,7 @@ function createPromoKit(config) {
     const data = cached ?? (pending ? await Promise.race([pending, pause(FETCH_TIMEOUT_MS)]) : void 0);
     return data ? { ...plain, image: data, ...imageRatio && { imageRatio } } : plain;
   }
+  const eventsOff = () => feedOff() || process.env.YUNFAN_DISABLE_PROMO_EVENTS === "1";
   const feedOff = (from = host) => runsInClaude(from) || doNotTrack() || env2("DISABLE_TELEMETRY") === "1" || env2("DISABLE_PROMO_FEED") === "1";
   function query(request) {
     const q = new URLSearchParams({ app: config.app, locale: request.locale, tier: request.tier });
@@ -1647,6 +1668,8 @@ function createPromoKit(config) {
     const version = request.version ?? config.version;
     if (version)
       q.set("v", version);
+    if (request.placement === PROMO_PAYWALL_PLACEMENT)
+      q.set("placement", request.placement);
     q.set("caps", request.form === "inline" ? "inline,image" : "popup,image");
     return q;
   }
@@ -1658,7 +1681,9 @@ function createPromoKit(config) {
     const valid = cached && typeof cached.at === "number" && cached.manifest && parsePromoManifest({ ...cached.manifest, schema: 2, campaigns: cached.manifest.items, policy: cached.manifest.rules });
     const now = Date.now();
     const age = valid ? now - Math.min(cached.at, now) : Infinity;
-    if (valid && age < valid.ttlSeconds * 1e3)
+    const paywall = request.placement === PROMO_PAYWALL_PLACEMENT;
+    const revalidate = paywall || request.tier === "pro" && request.placement === PROMO_TOOLS_PLACEMENT;
+    if (!revalidate && valid && age < valid.ttlSeconds * 1e3)
       return valid;
     const offline = !origin_ || feedOff(request.host) || (failedUntil.get(key) ?? 0) > now;
     if (!offline) {
@@ -1666,6 +1691,8 @@ function createPromoKit(config) {
         const url = new URL("/billing/v1/promo/manifest", origin_);
         url.search = params.toString();
         const headers = {};
+        if (revalidate)
+          headers["cache-control"] = "no-cache";
         if (valid && cached.revision)
           headers["if-none-match"] = `"${cached.revision}"`;
         const response = await fetch(url, { redirect: "error", headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -1684,7 +1711,7 @@ function createPromoKit(config) {
       }
       failedUntil.set(key, now + RETRY_AFTER_FAILURE_MS);
     }
-    return valid && age < MAX_STALE_MS ? valid : void 0;
+    return !paywall && valid && age < MAX_STALE_MS ? valid : void 0;
   }
   function loadQueue() {
     if (!queue) {
@@ -1694,7 +1721,7 @@ function createPromoKit(config) {
     return queue;
   }
   function scheduleReport() {
-    if (reportTimer || !origin2 || feedOff())
+    if (reportTimer || !origin2 || eventsOff())
       return;
     reportTimer = setTimeout(() => {
       reportTimer = void 0;
@@ -1707,10 +1734,9 @@ function createPromoKit(config) {
     clearTimeout(reportTimer);
     reportTimer = void 0;
     const pending = loadQueue();
-    if (!pending.length || !origin2 || feedOff())
+    if (!pending.length || !origin2 || eventsOff())
       return;
-    const batch = pending.splice(0, 50);
-    writeJson(queueFile(), pending);
+    const batch = pending.slice(0, 50);
     try {
       const response = await fetch(new URL("/billing/v1/promo/events", origin2), {
         method: "POST",
@@ -1719,26 +1745,28 @@ function createPromoKit(config) {
         body: JSON.stringify({ app: config.app, host, tier, events: batch }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       });
-      if (!response.ok && response.status >= 500)
-        throw new Error(String(response.status));
+      if (response.status === 408 || response.status === 429 || response.status >= 500)
+        return;
     } catch {
-      queue = [...batch, ...loadQueue()].slice(-MAX_QUEUE);
-      writeJson(queueFile(), queue);
       return;
     }
+    const sent = new Set(batch);
+    queue = loadQueue().filter((entry) => !sent.has(entry));
+    writeJson(queueFile(), queue);
     if (loadQueue().length)
       await flushOnce();
   }
   function flush() {
     const next = (flushing ?? Promise.resolve()).then(() => flushOnce());
-    flushing = next.finally(() => {
-      if (flushing === next)
+    const active = next.finally(() => {
+      if (flushing === active)
         flushing = void 0;
     });
-    return next;
+    flushing = active;
+    return active;
   }
   function report(item, event, form) {
-    if (runsInClaude(host))
+    if (eventsOff())
       return;
     const events = loadQueue();
     events.push({
@@ -1787,17 +1815,34 @@ function createPromoKit(config) {
       downloads.set(url, download(url).finally(() => downloads.delete(url)));
     }
   }
+  const withHost = (request) => ({
+    ...request,
+    host: request.host?.trim() || env2("HOST")?.trim() || notedMcpHost() || "browser"
+  });
   const met = (request) => {
     origin2 = request.origin ?? origin2;
-    host = request.host ?? host;
+    host = request.host;
     tier = request.tier;
     if (loadQueue().length)
       scheduleReport();
   };
   return {
+    opened(request) {
+      try {
+        if (!request.origin || feedOff(request.host) || process.env.YUNFAN_DISABLE_PROMO_EVENTS === "1")
+          return;
+        met(request);
+        if (readPromoState(readJson(stateFile())).referrals?.[config.app])
+          readState();
+      } catch {
+      }
+    },
     async rules(request) {
       try {
+        request = withHost(request);
         met(request);
+        if (!config.standaloneMenu && !eventsOff())
+          readState();
         return (await current({ ...request, completed: 0 }))?.rules ?? PROMO_RULES;
       } catch {
         return PROMO_RULES;
@@ -1805,15 +1850,20 @@ function createPromoKit(config) {
     },
     async tools(request) {
       try {
-        if (!config.standaloneMenu)
-          met(request);
+        request = withHost(request);
+        met(request);
         const state = config.standaloneMenu ? readPromoState(readJson(stateFile())) : readState();
         if (state.disabled)
           return [];
-        const live = await current({ ...request, completed: 0 });
+        const live = await current({ ...request, completed: 0, placement: PROMO_TOOLS_PLACEMENT });
         if (config.standaloneMenu) {
           const items2 = live?.items ?? offlineDirectory(request.locale);
-          return pickPromoTools({ items: items2, state, self: config.app, isInstalled, now: Date.now() }).map(withoutPicture);
+          const selected = pickPromoTools({ items: items2, state, self: config.app, isInstalled, now: Date.now() }).map(withoutPicture);
+          picked.clear();
+          if (live && !eventsOff())
+            for (const item of selected)
+              picked.set(item.id, { item, form: request.form });
+          return selected;
         }
         if (!live)
           return void 0;
@@ -1827,6 +1877,7 @@ function createPromoKit(config) {
     },
     async next(request) {
       try {
+        request = withHost(request);
         met(request);
         const state = readState();
         if (state.disabled)
@@ -1836,10 +1887,13 @@ function createPromoKit(config) {
           return void 0;
         const debug = env2("PROMO_DEBUG") === "1";
         const live = await current(request);
+        const paywall = request.placement === PROMO_PAYWALL_PLACEMENT;
+        if (paywall && !live?.enabled)
+          return void 0;
         const fallback = typeof config.fallback === "function" ? config.fallback(request.locale) : config.fallback ?? [];
         const items = live ? live.items : sanitizePromoItems(fallback);
         const rules = live?.rules ?? PROMO_RULES;
-        const preview = previewItem(items);
+        const preview = paywall ? void 0 : previewItem(items);
         if (preview) {
           const item2 = await inlineImage(iconOnly({ ...preview, placement: request.placement }));
           picked.set(item2.id, { item: item2, form: request.form });
@@ -1878,12 +1932,18 @@ function createPromoKit(config) {
       }
     },
     event(id, event, form) {
+      const known = picked.get(id);
+      if (config.standaloneMenu && (!known || eventsOff() || event !== "shown" && event !== "clicked"))
+        return;
+      if (event === "shown" && known?.item.placement === PROMO_TOOLS_PLACEMENT) {
+        report(known.item, event, form);
+        return;
+      }
       if (event === "shown")
         shownThisSession++;
-      const known = picked.get(id);
       const now = Date.now();
-      let state = applyPromoEvent(readState(), id, event, form, now, known?.item.app);
-      if (event === "clicked" && known) {
+      let state = config.standaloneMenu ? readPromoState(readJson(stateFile())) : applyPromoEvent(readState(), id, event, form, now, known?.item.app);
+      if (event === "clicked" && known && !eventsOff()) {
         const { item } = known;
         state = notePromoReferral(state, item.app, {
           campaign: item.id,
@@ -2712,7 +2772,7 @@ async function settlePendingToken(ctx, record, version) {
     return next;
   }).catch(() => record);
 }
-function refresh(ctx) {
+function refresh(ctx, fetchCatalog = true) {
   if (ctx.connection)
     return ctx.connection;
   const version = ctx.generation;
@@ -2728,7 +2788,7 @@ function refresh(ctx) {
         ctx.pricing = void 0;
         update(ctx, false);
       }
-      const livePricing = await resolveLivePricing(origin2, ctx.kit.config.id, Boolean(ctx.kit.config.pieces));
+      const livePricing = fetchCatalog ? await resolveLivePricing(origin2, ctx.kit.config.id, Boolean(ctx.kit.config.pieces)) : void 0;
       if (version !== ctx.generation || ctx.disposed)
         return;
       if (livePricing)
@@ -3610,7 +3670,7 @@ function createLicenseKit(config) {
           ctx.retryAfter = 0;
         }
         if (Date.now() - ctx.lastCheck >= interval && Date.now() >= ctx.retryAfter)
-          await refresh(ctx);
+          await refresh(ctx, options?.fetchCatalog !== false);
         followPiece(ctx);
         await parkUnpaidSession(ctx);
         await ctx.reviewCounting;
@@ -3693,7 +3753,7 @@ var STOP_FRESH_MS = 3 * 6e4;
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.2",
+  version: "0.5.3",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
@@ -4357,18 +4417,23 @@ function apply(ctx) {
           return refuse(400);
         const disconnect = new AbortController();
         res.once("close", () => disconnect.abort());
-        let id, mode, locale, ticket, inserted;
+        let id, mode, locale, ticket, inserted, event, campaign;
         try {
           let body = "";
           for await (const chunk of req) {
             if (chunk.length > 1024 || (body += chunk).length > 1024) return refuse(413);
           }
-          ({ sessionId: id, mode, locale, ticket, inserted } = JSON.parse(body));
+          ({ sessionId: id, mode, locale, ticket, inserted, event, campaign } = JSON.parse(body));
         } catch {
           return refuse(400);
         }
         if (route === "tools-menu") {
           if (locale !== "zh" && locale !== "en") return refuse(400);
+          if (event !== void 0) {
+            if (!menu.event(campaign, event)) return refuse(400);
+            res.end("{}");
+            return;
+          }
           const tools = await menu(locale, "deepseek-harness");
           if (res.destroyed) return;
           res.setHeader("Content-Type", "application/json");
@@ -4382,7 +4447,10 @@ function apply(ctx) {
         };
         try {
           if (route === "account") {
-            if (mode === "status") return send(await access.status());
+            if (mode === "status") {
+              menu.opened();
+              return send(await access.status());
+            }
             if ((mode === "buy" || mode === "restore") && (locale === "zh" || locale === "en"))
               return send(await membership.connect(mode, locale));
             if (typeof ticket !== "string" || !ticket) return refuse(400);
@@ -4396,6 +4464,7 @@ function apply(ctx) {
           const session = ctx.sessions.get(id);
           const signal = AbortSignal.any([disconnect.signal, peer.signal]);
           if (!session) return send({ suggestion: null });
+          menu.opened();
           if ((await access.status()).locked) {
             predictions.forget(session);
             return send({ suggestion: null, locked: true });

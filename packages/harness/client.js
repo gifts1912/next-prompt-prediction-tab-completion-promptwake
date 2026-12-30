@@ -267,6 +267,9 @@ function promoIcon(item) {
   return item.imageRatio === "1:1" && item.image && DATA_IMAGE.test(item.image) ? item.image : void 0;
 }
 var PROMO_TOOLS_PLACEMENT = "tools_menu";
+function excludedInstallation(item, pick) {
+  return item.audience?.excludeInstalled?.some((app) => pick.state.used?.[app] !== void 0 || pick.isInstalled(app)) ?? false;
+}
 function withVariant(item, variant, placement) {
   const arm = variant ? item.experiment?.variants?.find((v) => v.id === variant) : void 0;
   return {
@@ -281,7 +284,7 @@ function pickPromoTools(pick) {
   if (state.disabled)
     return [];
   const apps = /* @__PURE__ */ new Set();
-  return pick.items.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
+  return pick.items.filter((item) => item.placements?.includes(PROMO_TOOLS_PLACEMENT) && item.app !== pick.self && !pick.isInstalled(item.app) && !state.apps?.[item.app] && !excludedInstallation(item, pick) && !(item.startsAt && Date.parse(item.startsAt) > now) && !(item.endsAt && Date.parse(item.endsAt) <= now)).sort((a, b) => Number(b.app === "zhiyuanv") - Number(a.app === "zhiyuanv") || (b.priority ?? 0) - (a.priority ?? 0)).filter((item) => !apps.has(item.app) && apps.add(item.app)).slice(0, 5).map((item) => withVariant(item, void 0, PROMO_TOOLS_PLACEMENT));
 }
 function applyPromoEvent(state, id, event2, form, now, app) {
   const seen = state.items[id] ?? { shows: 0 };
@@ -403,8 +406,90 @@ function billingFlowUrl(raw, origin, mode, legacy = false) {
 }
 var DAY_MS = 24 * 60 * 60 * 1e3;
 
-// ../../packages/kit-web/dist/feedback.js
-var MAX_IMAGE_BYTES = 512 * 1024;
+// ../../packages/kit-web/dist/menu-visibility.js
+function observePromoView(node, shown) {
+  if (typeof window.IntersectionObserver !== "function")
+    return () => {
+    };
+  let timer;
+  let port;
+  let since;
+  let done = false;
+  const cancel = () => {
+    clearTimeout(timer);
+    port?.close();
+    port = void 0;
+    since = void 0;
+  };
+  const commit = () => {
+    if (!done && node.isConnected && !document.hidden && !node.closest("[hidden]")) {
+      stop();
+      shown();
+    }
+  };
+  const check = () => {
+    if (done || !node.isConnected || document.hidden)
+      return cancel();
+    const r = node.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const sample = (visible) => {
+      clearTimeout(timer);
+      port?.close();
+      port = void 0;
+      if (done)
+        return;
+      if (!visible)
+        since = void 0;
+      else
+        since ??= performance.now();
+      if (since !== void 0 && performance.now() - since >= 1e3)
+        commit();
+      else
+        timer = setTimeout(check, visible ? 200 : 400);
+    };
+    const style = window.getComputedStyle(node);
+    if (style.visibility !== "visible" || style.opacity === "0" || !node.contains(document.elementFromPoint(x, y)))
+      return sample(false);
+    if (window.parent === window || typeof MessageChannel !== "function")
+      return sample(true);
+    const channel = new MessageChannel();
+    port = channel.port1;
+    port.onmessage = (e) => {
+      if (port === channel.port1)
+        sample(e.data === true);
+    };
+    window.parent.postMessage({ type: "yunfan:panel-visible", x: x / innerWidth, y: y / innerHeight }, "*", [channel.port2]);
+    timer = setTimeout(() => sample(true), 150);
+  };
+  const observer = new window.IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      cancel();
+      if (!done && entry.isIntersecting && entry.intersectionRatio >= 0.5)
+        check();
+    }
+  }, { threshold: [0, 0.5] });
+  const refresh = () => {
+    cancel();
+    observer.disconnect();
+    if (!done && !document.hidden)
+      observer.observe(node);
+  };
+  const click = (event2) => {
+    if (event2.isTrusted)
+      commit();
+  };
+  function stop() {
+    done = true;
+    cancel();
+    observer.disconnect();
+    node.removeEventListener("click", click, true);
+    document.removeEventListener("visibilitychange", refresh);
+  }
+  node.addEventListener("click", click, true);
+  document.addEventListener("visibilitychange", refresh);
+  refresh();
+  return stop;
+}
 
 // ../../packages/kit-web/dist/notehandoff.js
 var ZHIYUAN_SITE_APP = "zhiyuanv";
@@ -498,7 +583,10 @@ function showPromo(parent, view) {
   root.setAttribute("aria-label", labels.sponsored);
   let gone = false;
   let menuOpen = false;
+  let stopView = () => {
+  };
   const remove = () => {
+    stopView();
     if (gone)
       return;
     gone = true;
@@ -571,9 +659,14 @@ ${item.body}`;
   corner.append(el("span", "yf-promo-tag", labels.sponsored), more, close, menu);
   const body = el("div", "yf-promo-body");
   body.append(corner, el("strong", "yf-promo-title", item.title), el("p", "yf-promo-text", item.body));
+  if (parent.classList.contains("upgrade-promo"))
+    body.append(el("span", "yf-promo-cta", (item.cta || item.title).replace(/\s*→$/, "") + " \u2192"));
   root.append(go, productIcon(item), body);
   parent.append(root);
-  view.onEvent("shown");
+  if (item.placement === "tools_menu" || window.parent !== window && typeof window.IntersectionObserver === "function" && item.placement !== "paywall")
+    stopView = observePromoView(root, () => view.onEvent("shown"));
+  else
+    view.onEvent("shown");
   return remove;
 }
 
@@ -590,6 +683,9 @@ async function fetchToolsMenu(path, locale, headers, signal) {
     throw Error("Tools menu unavailable");
   return sanitizePromoItems((await res.json()).tools);
 }
+
+// ../../packages/kit-web/dist/feedback.js
+var MAX_IMAGE_BYTES = 512 * 1024;
 
 // ../../packages/kit-web/dist/promo-moments.js
 var VIEW_TIMINGS = { viewedMs: 5e3, busyRetryMs: 1e3, busyGiveUpMs: 10 * 6e4 };
@@ -633,6 +729,16 @@ function Related({ zh: zh2 }) {
             if (isSiteUrl(url)) window.open(url, "_blank", "noopener,noreferrer");
           },
           onEvent(event2) {
+            if (event2 === "shown" || event2 === "clicked") {
+              void fetch("/promptwake/tools-menu", {
+                method: "POST",
+                redirect: "error",
+                keepalive: true,
+                headers: { "content-type": "application/json", "x-promptwake": "1" },
+                body: JSON.stringify({ locale: zh2 ? "zh" : "en", campaign: item.id, event: event2 })
+              }).catch(() => {
+              });
+            }
             try {
               localStorage.setItem(
                 key,
@@ -1129,7 +1235,7 @@ var import_react4 = require("react");
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.2",
+  version: "0.5.3",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",

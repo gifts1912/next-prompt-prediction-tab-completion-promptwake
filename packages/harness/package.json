@@ -1,6 +1,6 @@
 {
   "name": "dsh-next-prompt-prediction-tab-completion-promptwake",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   "keywords": [
     "提示词预测",
