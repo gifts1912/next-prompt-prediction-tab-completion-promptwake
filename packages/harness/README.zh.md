@@ -4,7 +4,7 @@
 
 ![提示词预测与Tab补全 · PromptWake](https://raw.githubusercontent.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/main/assets/demo-promptwake-zh.gif)
 
-适用于 DeepSeek Harness 0.4.0-rc.1 的第三方插件。支持桌面与本机 Web 界面的主会话。与 DeepSeek 官方无隶属关系。
+适用于 DeepSeek Harness 0.4.0-rc.1、0.4.0-rc.2 的第三方插件。支持桌面与本机 Web 界面的主会话。与 DeepSeek 官方无隶属关系。
 
 ## 使用
 

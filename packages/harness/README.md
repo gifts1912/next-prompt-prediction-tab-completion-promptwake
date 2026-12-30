@@ -4,7 +4,7 @@ Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a De
 
 ![Next Prompt & Tab Completion · PromptWake](https://raw.githubusercontent.com/gifts1912/next-prompt-prediction-tab-completion-promptwake/main/assets/demo-promptwake-en.gif)
 
-Independent follow-up suggestions for DeepSeek Harness 0.4.0-rc.1 on desktop and local web. Not affiliated with DeepSeek.
+Independent follow-up suggestions for DeepSeek Harness 0.4.0-rc.1 / 0.4.0-rc.2 on desktop and local web. Not affiliated with DeepSeek.
 
 Select **Next prompt** above the composer and opt in for the open chat. After an eligible reply, press Tab or click **Fill draft** to insert the suggestion. Review and edit it before sending. Escape, Dismiss or typing discards the suggestion. Open Next prompt again to switch modes or select Turn off. Escape closes settings.
 

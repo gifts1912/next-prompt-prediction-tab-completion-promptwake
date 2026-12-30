@@ -25,7 +25,8 @@ function createServiceContext(kit, storage, getOrigin, options) {
           --ctx.ownWrites;
         }
       },
-      ...storage.stamp && { stamp: () => storage.stamp() }
+      ...storage.stamp && { stamp: () => storage.stamp() },
+      ...storage.temporary && { temporary: () => storage.temporary() }
     },
     getOrigin,
     loginOnly: options.loginOnly,
@@ -36,6 +37,8 @@ function createServiceContext(kit, storage, getOrigin, options) {
     appleIap: options.appleIap,
     listeners: /* @__PURE__ */ new Set(),
     current: { pro: false },
+    ownsAll: false,
+    pieces: [],
     appleTx: void 0,
     hydrated: void 0,
     trial: void 0,
@@ -511,11 +514,12 @@ function assignExperiment(installId, experiment) {
 }
 var PROMO_DONE_PLACEMENT = "task_done";
 var PROMO_VIEW_PLACEMENT = "view_opened";
+var PROMO_WELCOME_PLACEMENT = "first_open";
 var PROMO_TOOLS_PLACEMENT = "tools_menu";
 function promoPlacementNames(placement) {
   if (!placement)
     return [];
-  return placement === PROMO_VIEW_PLACEMENT || placement === PROMO_TOOLS_PLACEMENT || placement === PROMO_DONE_PLACEMENT ? [placement] : [placement, PROMO_DONE_PLACEMENT];
+  return placement === PROMO_VIEW_PLACEMENT || placement === PROMO_WELCOME_PLACEMENT || placement === PROMO_TOOLS_PLACEMENT || placement === PROMO_DONE_PLACEMENT ? [placement] : [placement, PROMO_DONE_PLACEMENT];
 }
 function eligible(item, pick) {
   const { rules, state, now } = pick;
@@ -525,7 +529,7 @@ function eligible(item, pick) {
     return false;
   if (item.placements && !promoPlacementNames(pick.placement).some((name2) => item.placements.includes(name2)))
     return false;
-  if (!item.placements && (pick.explicitPlacement || pick.placement === PROMO_VIEW_PLACEMENT))
+  if (!item.placements && (pick.explicitPlacement || pick.placement === PROMO_VIEW_PLACEMENT || pick.placement === PROMO_WELCOME_PLACEMENT))
     return false;
   if (item.forms && !item.forms.includes(pick.form))
     return false;
@@ -533,6 +537,8 @@ function eligible(item, pick) {
     return false;
   if (item.endsAt && Date.parse(item.endsAt) <= now)
     return false;
+  if (pick.placement === PROMO_WELCOME_PLACEMENT)
+    return !state.items[item.id] && !pick.welcomed?.[item.app];
   if (pick.completed < (item.audience?.minCompleted ?? rules.minCompletedReviews))
     return false;
   const sinceInstall = item.audience?.sinceInstallDays;
@@ -567,27 +573,33 @@ function withVariant(item, variant, placement) {
     ...placement && { placement }
   };
 }
-function pickPromoDecision(pick) {
+function paced(pick) {
   const { rules, state, now } = pick;
+  if (state.firstSeen !== void 0 && now - Math.min(state.firstSeen, now) < rules.quietDaysAfterInstall * DAY_MS)
+    return true;
+  const week = (state.recent ?? []).filter((at) => now - Math.min(at, now) < 7 * DAY_MS).length;
+  if (week >= (rules.maxPerWeekByTier?.[pick.tier] ?? rules.maxPerWeek))
+    return true;
+  const intervalDays = pick.form === "popup" ? rules.popupIntervalDays[pick.tier] : rules.inlineIntervalDays;
+  const last = state.lastShown[pick.form];
+  return last !== void 0 && now - Math.min(last, now) < intervalDays * DAY_MS;
+}
+var shownToday = ({ state, now }) => (state.recent ?? []).some((at) => now - Math.min(at, now) < DAY_MS);
+function pickPromoDecision(pick) {
+  const { rules, state } = pick;
   if (state.disabled)
     return {};
   if (pick.shownThisSession >= rules.maxPerSession)
     return {};
-  if (state.firstSeen !== void 0 && now - Math.min(state.firstSeen, now) < rules.quietDaysAfterInstall * DAY_MS)
-    return {};
-  const week = (state.recent ?? []).filter((at) => now - Math.min(at, now) < 7 * DAY_MS).length;
-  if (week >= (rules.maxPerWeekByTier?.[pick.tier] ?? rules.maxPerWeek))
-    return {};
-  const intervalDays = pick.form === "popup" ? rules.popupIntervalDays[pick.tier] : rules.inlineIntervalDays;
-  const last = state.lastShown[pick.form];
-  if (last !== void 0 && now - Math.min(last, now) < intervalDays * DAY_MS)
+  const welcome = pick.placement === PROMO_WELCOME_PLACEMENT;
+  if (welcome ? shownToday(pick) : paced(pick))
     return {};
   const candidates = pick.items.map((item, index) => ({ item, index })).filter(({ item }) => eligible(item, pick)).sort((a, b) => (b.item.priority ?? 0) - (a.item.priority ?? 0) || (state.items[a.item.id]?.shows ?? 0) - (state.items[b.item.id]?.shows ?? 0) || (Date.parse(a.item.startsAt ?? "") || 0) - (Date.parse(b.item.startsAt ?? "") || 0) || a.index - b.index);
   const chosen = candidates[0]?.item;
   if (!chosen)
     return {};
   if (chosen.experiment && pick.installId) {
-    const arm = assignExperiment(pick.installId, chosen.experiment);
+    const arm = assignExperiment(pick.installId, welcome ? { ...chosen.experiment, holdoutPercent: 0 } : chosen.experiment);
     if (arm.held)
       return { held: withVariant(chosen, void 0, pick.placement) };
     return { item: withVariant(chosen, arm.variant, pick.placement) };
@@ -655,35 +667,61 @@ function notePromoUse(state, app, now) {
 // ../../packages/kit-core/dist/products.generated.js
 var GENERATED_PRODUCTS = [
   { id: "actioninbox", name: "ActionInbox", homeDir: ".actioninbox" },
+  { id: "aigccheck", name: "AigcCheck", homeDir: ".aigccheck" },
   { id: "archlens", name: "ArchLens", homeDir: ".archlens" },
   { id: "batchdoc", name: "BatchDoc", homeDir: ".batchdoc" },
   { id: "bidmatch", name: "BidMatch", homeDir: ".bidmatch" },
+  { id: "briefcheck", name: "BriefCheck", homeDir: ".briefcheck" },
+  { id: "citefolio", name: "CiteFolio", homeDir: ".citefolio" },
   { id: "citeproof", name: "CiteProof", homeDir: ".citeproof" },
   { id: "claimdiff", name: "ClaimDiff", homeDir: ".claimdiff" },
   { id: "collectcheck", name: "CollectCheck", homeDir: ".collectcheck" },
+  { id: "copyreg", name: "CopyReg", homeDir: ".copyreg" },
+  { id: "crosspost", name: "CrossPost", homeDir: ".crosspost" },
   { id: "cvtailor", name: "CVTailor", homeDir: ".cvtailor" },
+  { id: "dataproof", name: "DataProof", homeDir: ".dataproof" },
+  { id: "defensedeck", name: "DefenseDeck", homeDir: ".defensedeck" },
+  { id: "demoredo", name: "DemoRedo", homeDir: ".demoredo" },
   { id: "diskradar", name: "DiskRadar", homeDir: ".diskradar" },
+  { id: "docpeek", name: "DocPeek", homeDir: ".docpeek" },
   { id: "domcraft", name: "DomCraft", homeDir: ".domcraft" },
+  { id: "dossierkit", name: "DossierKit", homeDir: ".dossierkit" },
+  { id: "dubquill", name: "DubQuill", homeDir: ".dubquill" },
   { id: "exampress", name: "ExamPress", homeDir: ".exampress" },
   { id: "glotgrid", name: "GlotGrid", homeDir: ".glotgrid" },
   { id: "gradenote", name: "GradeNote", homeDir: ".gradenote" },
+  { id: "grantbudget", name: "GrantBudget", homeDir: ".grantbudget" },
+  { id: "grantproof", name: "GrantProof", homeDir: ".grantproof" },
+  { id: "granttrack", name: "GrantTrack", homeDir: ".granttrack" },
   { id: "inkmap", name: "Inkmap", homeDir: ".inkmap" },
   { id: "invosift", name: "InvoSift", homeDir: ".invosift" },
   { id: "keepfix", name: "KeepFix", homeDir: ".keepfix" },
+  { id: "lecturetrace", name: "LectureTrace", homeDir: ".lecturetrace" },
+  { id: "livegloss", name: "LiveGloss", homeDir: ".livegloss" },
+  { id: "mockmend", name: "MockMend", homeDir: ".mockmend" },
   { id: "noterecall", name: "NoteHandoff", homeDir: ".noterecall" },
   { id: "pactpulse", name: "PactPulse", homeDir: ".pactpulse" },
+  { id: "paperlucid", name: "PaperLucid", homeDir: ".paperlucid" },
+  { id: "paperplot", name: "PaperPlot", homeDir: ".paperplot" },
   { id: "payslice", name: "PaySlice", homeDir: ".payslice" },
+  { id: "penprint", name: "PenPrint", homeDir: ".penprint" },
+  { id: "pixpeek", name: "PixPeek", homeDir: ".pixpeek" },
   { id: "plaintone", name: "PlainTone", homeDir: ".plaintone" },
   { id: "planvas", name: "Planvas", homeDir: ".planvas" },
+  { id: "playpeek", name: "PlayPeek", homeDir: ".playpeek" },
+  { id: "postguard", name: "PostGuard", homeDir: ".postguard" },
   { id: "promptwake", name: "PromptWake", homeDir: ".promptwake" },
   { id: "proofstage", name: "ProofStage", homeDir: ".proofstage" },
   { id: "redmast", name: "RedMast", homeDir: ".redmast" },
+  { id: "researchmap", name: "ResearchMap", homeDir: ".researchmap" },
   { id: "revisioncheck", name: "RevisionCheck", homeDir: ".revisioncheck" },
   { id: "runwatch", name: "RunWatch", homeDir: ".runwatch" },
   { id: "schemadock", name: "SchemaDock", homeDir: ".schemadock" },
   { id: "scorelens", name: "ScoreLens", homeDir: ".scorelens" },
   { id: "sheetforge", name: "SheetForge", homeDir: ".sheetforge" },
   { id: "shipshield", name: "ShipShield", homeDir: ".shipshield" },
+  { id: "statproof", name: "StatProof", homeDir: ".statproof" },
+  { id: "subquill", name: "SubQuill", homeDir: ".subquill" },
   { id: "thesisfit", name: "ThesisFit", homeDir: ".thesisfit" },
   { id: "tokenlid", name: "TokenLid", homeDir: ".tokenlid" },
   { id: "toolscope", name: "ToolScope", homeDir: ".toolscope" },
@@ -716,14 +754,75 @@ function productStoreReviewUrl(productIdOrSlug, host) {
   return `https://marketplace.visualstudio.com/items?itemName=${encodeURIComponent(`${publisher}.${extName}`)}&ssr=false#review-details`;
 }
 
+// ../../packages/kit-core/dist/pii.js
+var GAP = "\\s?(?:\u53F7\u7801|\u53F7|No\\.?|Number)?\\s*[:(\\[]?\\s*";
+var label = (words, value) => new RegExp(`(?<=(?:${words})${GAP})${value}`, "gi");
+var SEP = "[-\\s./\xB7_]{0,2}";
+var PLACE = "(?:(?!\u8D1F\u8D23|\u4F4D\u4E8E|\u53C2\u4E0E|\u7BA1\u7406|\u7B79\u5907|\u8FD0\u8425|\u5B8C\u6210)[\\u4E00-\\u9FFF]){2,20}";
+var ROOM = "(?:\\s?[\\u4E00-\\u9FFF]{2,8}(?=\\s?[\\dA-Za-z]{1,4}\\s?(?:\u5EA7|\u680B|\u5E62|\u53F7\u697C)))?(?:\\s?[\\dA-Za-z\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341-]{1,6}\\s?(?:\u53F7\u697C|\u697C|\u5C42|\u5355\u5143|\u5E62|\u680B|\u5EA7|\u5BA4|\u53F7)?){0,4}";
+var RULES = [
+  ["\u8EAB\u4EFD\u8BC1", /(?<![0-9A-Za-z])[1-9]\d{5}[ -]?(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[ -]?\d{3}[\dXx](?![0-9A-Za-z])/g],
+  ["\u8EAB\u4EFD\u8BC1", label("\u8EAB\u4EFD\u8BC1\u4EF6?|\u516C\u6C11\u8EAB\u4EFD|\u8BC1\u4EF6|ID ?Card", "[1-9]\\d{14}(?:\\d{2}[\\dXx])?(?![0-9A-Za-z])")],
+  ["\u62A4\u7167", label("\u62A4\u7167|\u901A\u884C\u8BC1|Passport", "[A-Z]{1,2}\\d{7,8}(?![0-9A-Za-z])")],
+  ["\u8EAB\u4EFD\u8BC1", label("\u519B\u5B98\u8BC1|\u58EB\u5175\u8BC1|\u8B66\u5B98\u8BC1", "[\\u4E00-\\u9FFF]{0,3}\u5B57?\u7B2C?\\d{6,10}\u53F7?(?!\\d)")],
+  ["\u8D26\u53F7", label("\u8D26\u53F7|\u5E10\u53F7|\u8D26\u6237|\u5E10\u6237|\u5361\u53F7|\u94F6\u884C\u5361|Account", "\\d(?:[ -]?\\d){9,24}(?!\\d)")],
+  ["\u8D26\u53F7", /(?<![\d.])(?:62|4\d|5[1-5])\d{2}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3})?(?!\d)/g],
+  ["\u90AE\u7BB1", /[A-Za-z0-9._%+-]+\s?(?:@|\(at\)|\[at\]) ?(?:\n ?)?[A-Za-z0-9-]+(?: ?(?:[.\u3002]|\(dot\)|\[dot\]) ?[A-Za-z0-9-]+)*(?:[.\u3002]| ?(?:\(dot\)|\[dot\]) ?)[A-Za-z]{2,}/gi],
+  ["\u90AE\u7BB1", /[A-Za-z0-9._%+-]+ at [A-Za-z0-9-]+(?: dot [A-Za-z0-9-]+)* dot (?:com|net|org|edu|gov|cn|io|me|co|info|hk|tw|uk|de|jp|sg)(?![A-Za-z])/gi],
+  ["\u90AE\u7BB1", label("\u90AE\u7BB1|\u90AE\u4EF6|E-?mail", "[A-Za-z0-9._%+-]+(?: [A-Za-z0-9._%+-]+)* ?@ ?[A-Za-z0-9-]+(?: ?\\. ?[A-Za-z0-9-]+)+")],
+  ["\u624B\u673A", new RegExp(`(?<![\\d.])(?:\\(?\\+?(?:00)?86\\)?${SEP})?1[3-9]\\d(?:${SEP}\\d{4}${SEP}\\d{4}|${SEP}\\d{3}${SEP}\\d{5}|(?:[-\\s./_]\\d{2}){4})(?!\\d|\\.\\d)`, "g")],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z]|[0-9A-Za-z][-_/]|\d,)\(?0\d{2,3}\)?[-\s]?\d{3,4}[-\s]?\d{4}(?:\s*(?:转|分机|ext\.?|-)\s*\d{1,6})?(?!\d)/gi],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z])\([2-9]\d{2}\)[ -]?\d{3}[ -.]\d{4}(?!\d)/g],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z+:.])\+\(?[1-9][\d\s().-]{6,16}\d(?!\d)/g],
+  ["\u5FAE\u4FE1", label("\u5FAE\u4FE1|WeChat|VX", "(?=[A-Za-z0-9_-]*[0-9_])[A-Za-z][A-Za-z0-9_-]{5,19}(?![A-Za-z0-9_-])")],
+  ["\u5FAE\u4FE1", /(?<=(?:微\s?信\s?号?|WeChat|VX|(?<![A-Za-z])wx)\s*[:(]\s*)[A-Za-z0-9_-]{5,20}(?![A-Za-z0-9_-])/gi],
+  ["QQ", label("(?<![A-Za-z])QQ", "[1-9]\\d{4,11}(?!\\d)")],
+  ["\u4F4F\u5740", /(?<=(?:家庭住址|现住址|现居住地|居住地址|通讯地址|联系地址|收件地址|住址|(?<![\u4E00-\u9FFF])地址|(?<![A-Za-z] ?)Address)\s*:\s*)(?!https?:|www\.|[^|;\n]*@)[^|;\n]{4,60}?(?=\s*(?:[|;\n]|\s{2,}|$|(?:电话|手机|邮箱|邮编|E-?mail|Phone|Tel)))/gi],
+  ["\u4F4F\u5740", new RegExp(`${PLACE}(?:\u8DEF|\u8857|\u9053|\u5DF7|\u5F04|\u80E1\u540C|\u5C0F\u533A|\u82D1|\u82B1\u56ED|\u6751|\u5BB6\u56ED|\u516C\u5BD3|\u65B0\u6751)\\s?\\d{1,5}\\s?(?:\u53F7\u697C|\u53F7|\u5F04|\u5E62|\u680B)(?!\u95E8?\u5E97|\u4ED3|\u7EBF|\u673A|\u697C\u5C42|\u9879\u76EE)${ROOM}`, "g")],
+  ["\u4F4F\u5740", /(?<![0-9A-Za-z])\d{1,5} (?:[NSEW]\.? )?[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,2} (?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct)\b\.?(?:,? (?:Apt|Suite|Unit|#)\.? ?\w{1,6})?(?:, [A-Z][A-Za-z ]{1,25}, [A-Z]{2} \d{5})?/g],
+  ["\u4F4F\u5740", /(?<![A-Za-z])P\.? ?O\.? Box \d{1,6}/gi]
+];
+
+// ../../packages/kit-core/dist/ai-label.js
+var TOOL = "(?:AIGC|AI|\u4EBA\u5DE5\u667A\u80FD|\u5927\u8BED\u8A00\u6A21\u578B|\u5927\u6A21\u578B|\u751F\u6210\u5F0F|\u667A\u80FD\u52A9\u624B|DeepSeek|Chat ?GPT|GPT|\u8C46\u5305|Kimi|\u901A\u4E49\u5343\u95EE|\u901A\u4E49|\u5343\u95EE|Qwen|\u6587\u5FC3\u4E00\u8A00|\u6587\u5C0F\u8A00|\u5143\u5B9D|\u6DF7\u5143|\u667A\u8C31\u6E05\u8A00|ChatGLM|Claude|Gemini|Copilot|\u8BAF\u98DE\u661F\u706B|\u661F\u706B|\u5373\u68A6|\u53EF\u7075|Midjourney|Stable ?Diffusion|Grok|MiniMax|\u6D77\u87BA)";
+var MAKE = "(?:\u751F\u6210|\u5408\u6210|\u8F85\u52A9|\u534F\u52A9|\u521B\u4F5C|\u64B0\u5199|\u5199\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9)";
+var THING = "(?:\u6587|\u8BBA\u6587|\u6587\u7AE0|\u5185\u5BB9|\u7BC7|\u56FE|\u6BB5|\u62A5\u544A|\u7A3F\u4EF6|\u7A3F|\u4F5C\u54C1|\u89C6\u9891|\u97F3\u9891|\u56FE\u7247|\u56FE\u50CF|\u63D2\u56FE|\u914D\u56FE|\u5C01\u9762|\u6587\u5B57|\u6587\u6848|\u6458\u8981|\u8BD1\u6587)";
+var SELF = `(?:[\u672C\u8BE5\u6B64]${THING}|(?:\u4EE5\u4E0A|\u4EE5\u4E0B|\u4E0A\u8FF0|\u4E0B\u8FF0|\u6587\u4E2D|\u90E8\u5206|\u5168\u90E8)${THING}|(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u89C6\u9891|\u97F3\u9891|\u914D\u56FE|\u63D2\u56FE|\u5C01\u9762|\u6587\u6848))`;
+var NOT_NOUN = "(?!\u7684)";
+var LABELS = [
+  // 本文由 AI 辅助生成、部分内容由 DeepSeek 润色、该图片由人工智能合成
+  `${SELF}(?:\u4E2D|\u91CC)?(?:\u5747|\u90FD|\u5168\u90E8|\u90E8\u5206|\u4E3B\u8981|\u7CFB|\u662F|\u4E3A)*(?:\u7531|\u7ECF)[^\u3002\uFF01\uFF1F\\n]{0,12}?${TOOL}[^\u3002\uFF01\uFF1F\\n]{0,10}?${MAKE}${NOT_NOUN}`,
+  // 本论文使用 ChatGPT 进行了语言润色、本文借助豆包翻译
+  `\u672C(?:\u6587|\u8BBA\u6587|\u62A5\u544A|\u7A3F)(?:\u5728[^\u3002\uFF01\uFF1F\\n]{0,12})?(?:\u4F7F\u7528|\u501F\u52A9|\u5229\u7528|\u91C7\u7528|\u901A\u8FC7)\u4E86?[^\u3002\uFF01\uFF1F\\n]{0,8}?${TOOL}[^\u3002\uFF01\uFF1F\\n]{0,14}?(?:\u8F85\u52A9|\u534F\u52A9|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9|\u64B0\u5199|\u5199\u4F5C)${NOT_NOUN}`,
+  // 作者在写作过程中使用了 DeepSeek；声明：撰写时借助了生成式人工智能
+  `(?:\u4F5C\u8005|\u672C\u4EBA|\u7B14\u8005|\u6211\u4EEC|\u6211|\u672C\u6587|\u672C\u8BBA\u6587|\u58F0\u660E[\uFF1A:\uFF0C,]?)[^\u3002\uFF01\uFF1F\\n]{0,16}?(?:\u5199\u4F5C|\u64B0\u5199|\u884C\u6587|\u6210\u6587|\u5199\u7A3F|\u8BBA\u6587\u51C6\u5907)[^\u3002\uFF01\uFF1F\\n]{0,10}?(?:\u4F7F\u7528|\u501F\u52A9|\u5229\u7528|\u91C7\u7528)[^\u3002\uFF01\uFF1F\\n]{0,16}?${TOOL}`,
+  // 句首或整句：由豆包 AI 生成
+  `(?<=^|[\u3002\uFF01\uFF1F\uFF1B;\\n\uFF08(\u3010\\[])\\s*[\u7531\u7ECF][^\u3002\uFF01\uFF1F\uFF0C,\\n]{0,6}?${TOOL}[^\u3002\uFF01\uFF1F\uFF0C,\\n]{0,8}?${MAKE}(?=\\s*(?:$|[\u3002\uFF01\uFF1F\uFF1B;\uFF0C,\\n\uFF09)\u3011\\]]))`,
+  // 括号里：（AI生成）【内容由 AI 生成】
+  `[\uFF08(\u3010\\[]\\s*(?:[^\uFF08()\uFF09\u3010\u3011\\[\\]\\n]{0,8}[\u7531\u7ECF])?\\s*${TOOL}\\s*(?:\u5DE5\u5177|\u6A21\u578B)?(?:\u8F85\u52A9|\u534F\u52A9)?(?:\u751F\u6210|\u5408\u6210|\u521B\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u5199\u4F5C|\u6DA6\u8272|\u7FFB\u8BD1)(?:\u5408\u6210)?(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u4F5C\u54C1)?[^\uFF08()\uFF09\u3010\u3011\\[\\]\\n]{0,10}[\uFF09)\u3011\\]]`,
+  // 整段只有标识：AI生成；人工智能生成合成内容，仅供参考
+  `^[\\s*_>#]*${TOOL}\\s*(?:\u8F85\u52A9|\u534F\u52A9)?(?:\u751F\u6210|\u5408\u6210|\u521B\u4F5C|\u5236\u4F5C)(?:\u5408\u6210)?(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u89C6\u9891|\u97F3\u9891|\u4F5C\u54C1)?(?:[\uFF0C,\u3001\\s]*(?:\u4EC5\u4F9B\u53C2\u8003|\u8BF7\u6CE8\u610F\u7504\u522B|\u8BF7\u4ED4\u7EC6\u7504\u522B|\u6CE8\u610F\u7504\u522B|\u8BF7\u8C28\u614E\u53C2\u8003))?[\\s*_\u3002.\uFF01!]*$`,
+  // 一段写完的声明：人工智能使用声明：……
+  `^[\\s*_>#\u3010\\[]*[^\u3002\uFF01\uFF1F\uFF1A:\\n]{0,12}?${TOOL}[^\u3002\uFF01\uFF1F\uFF1A:\\n]{0,10}?(?:\u4F7F\u7528\u58F0\u660E|\u4F7F\u7528\u8BF4\u660E|\u4F7F\u7528\u60C5\u51B5\u8BF4\u660E|\u4F7F\u7528\u62AB\u9732|\u8F85\u52A9\u58F0\u660E|\u7684\u58F0\u660E|\u6807\u8BC6)[\u3011\\]*_\\s]*[\uFF1A:]`
+].map((source) => new RegExp(source, "giu"));
+var NAMES_AI = new RegExp(TOOL, "iu");
+
+// ../../packages/kit-core/dist/paper.js
+var CAPTION = new RegExp("^\\s*(?:\u7EED?[\u56FE\u8868]|\u9644[\u56FE\u8868]|Fig(?:ure|\\.)?|Table|Tab\\.?)\\s*[A-Za-z]?\\d+(?:\\s*[-\u2014\u2013.\uFF0E]\\s*\\d+)*(?=[\\s\\u3000:\uFF1A.\u3001\uFF08(]|\\p{Script=Han}|$)", "iu");
+var CITATIONS = new RegExp(`${/\[\d[\d\s,，、–—~-]*\]|［\d[\d\s,，、–—~-]*］|〔\d[\d\s,，、–—~-]*〕/.source}`, "gu");
+
 // ../../packages/kit-core/dist/index.js
 var YUNFAN_BILLING_ORIGIN = "https://zhiyuanv.com";
+function isLoopbackOrigin(origin2) {
+  return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(origin2);
+}
 function billingFlowUrl(raw, origin2, mode, legacy = false) {
   if (typeof raw !== "string")
     throw new Error("Invalid Yunfan account link.");
   const url = new URL(raw);
   const base = mode === "restore" && !legacy ? "login" : "checkout";
-  if (url.protocol !== "https:" || url.origin !== origin2 || url.username || url.password || url.search || url.hash || !new RegExp(`^/billing/${base}/[0-9a-f]{32}$`).test(url.pathname)) {
+  const local = isLoopbackOrigin(origin2);
+  if (url.protocol !== "https:" || !local && url.origin !== origin2 || url.username || url.password || url.search || url.hash || !new RegExp(`^/billing/${base}/[0-9a-f]{32}$`).test(url.pathname)) {
     throw new Error("Invalid Yunfan account link.");
   }
   return url.href;
@@ -731,6 +830,15 @@ function billingFlowUrl(raw, origin2, mode, legacy = false) {
 var DAY_MS = 24 * 60 * 60 * 1e3;
 function trialMs(config) {
   return config.trialDays * DAY_MS;
+}
+function trialDeadline(config, start) {
+  if (config.trialPeriod !== "month")
+    return start + trialMs(config);
+  const end = new Date(start);
+  const day = end.getDate();
+  end.setMonth(end.getMonth() + 2, 0);
+  end.setDate(Math.min(day, end.getDate()));
+  return end.getTime();
 }
 function hasAccess(state, now = Date.now()) {
   return state.pro || (state.trialUntil ?? 0) > now || state.freeQuota?.activeAllowed === true;
@@ -752,8 +860,16 @@ function sanitize(raw, now) {
   const active = (Array.isArray(value.active) ? value.active : []).filter((item) => typeof item?.key === "string" && typeof item.at === "number" && item.at <= now + 6e4 && now - item.at < FREE_USE_ACTIVE_MS);
   return { used: Math.max(used, active.length), active };
 }
-function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now = Date.now }) {
+function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now = Date.now, onUse, onDenied }) {
   const listeners = /* @__PURE__ */ new Set();
+  let deniedAt = -Infinity;
+  const denied = () => {
+    if (now() - deniedAt >= 6e4) {
+      deniedAt = now();
+      onDenied?.();
+    }
+    return false;
+  };
   let memory;
   let queue = Promise.resolve();
   const total = () => {
@@ -813,7 +929,7 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
     allow: (key) => serial(async () => {
       const all = total();
       if (all <= 0)
-        return false;
+        return denied();
       const data = await read();
       const at = now();
       const current = key === void 0 ? data.active.reduce((a, b) => a && a.at > b.at ? a : b, void 0) : data.active.find((item) => item.key === key);
@@ -823,12 +939,13 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
         return true;
       }
       if (data.used >= all)
-        return false;
+        return denied();
       if (key === void 0)
         return true;
       data.used += 1;
       data.active.push({ key, at });
       await write(data);
+      onUse?.();
       for (const listener of [...listeners])
         listener();
       return true;
@@ -841,12 +958,17 @@ function createFreeUses({ envPrefix, homeDir, total: configured = FREE_USES, now
 }
 
 // ../../packages/kit-node/dist/license/api.js
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { existsSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join2 } from "node:path";
 var api = (path) => path;
 function billingOrigin(kit, raw) {
   if (!raw)
     throw new Error(`${kit.config.appName} checkout is not configured.`);
   const url = new URL(raw);
-  if (url.protocol !== "https:" || url.origin !== raw.replace(/\/$/, "")) {
+  if (url.protocol !== "https:" && !isLoopbackOrigin(url.origin) || url.origin !== raw.replace(/\/$/, "")) {
     throw new Error(`${kit.config.appName} checkout requires an HTTPS origin.`);
   }
   return url.origin;
@@ -870,12 +992,16 @@ function mergeCookies(existing, response) {
   }
   return map.size ? [...map.entries()].map(([k, v]) => `${k}=${v}`).join("; ") : void 0;
 }
+var internalComputer = () => existsSync(join2(process.env.YUNFAN_HOME || join2(homedir2(), ".yunfan"), "internal"));
 function editionHeaders(kit, loc) {
   const language = loc === "en" ? kit.config.language?.() : void 0;
-  return { [kit.config.localeHeader]: loc, ...language && /^[A-Za-z-]{2,10}$/.test(language) && { "x-yunfan-language": language } };
+  return { [kit.config.localeHeader]: loc, ...language && /^[A-Za-z-]{2,10}$/.test(language) && { "x-yunfan-language": language }, ...internalComputer() && { "x-yunfan-internal": "1" } };
 }
-async function createCheckoutFlow(kit, origin2, existingToken, existingCookie, localeHint) {
-  const loc = clientLocale(kit, localeHint);
+function resolveEditionLocale(kit, localeHint, paymentLocale) {
+  return paymentLocale === "zh" || paymentLocale === "en" ? paymentLocale : clientLocale(kit, localeHint);
+}
+async function createCheckoutFlow(kit, origin2, existingToken, existingCookie, localeHint, paymentLocale) {
+  const loc = resolveEditionLocale(kit, localeHint, paymentLocale);
   const response = await fetch(origin2 + api("/billing/v1/connections"), {
     method: "POST",
     headers: {
@@ -912,14 +1038,16 @@ function accountLinkRequest(kit, origin2, path, body, loc, existingToken) {
     signal: AbortSignal.timeout(8e3)
   });
 }
-function checkoutPost(kit, checkoutUrl, action, origin2, body, token, cookie, localeHint) {
-  const loc = clientLocale(kit, localeHint);
-  return fetch(checkoutUrl + "/" + action, {
+function checkoutPost(kit, checkoutUrl, action, origin2, body, token, cookie, localeHint, paymentLocale) {
+  const loc = resolveEditionLocale(kit, localeHint, paymentLocale);
+  const link2 = new URL(checkoutUrl);
+  const local = isLoopbackOrigin(origin2);
+  return fetch((local ? origin2 + link2.pathname : checkoutUrl) + "/" + action, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       ...editionHeaders(kit, loc),
-      origin: origin2,
+      origin: local ? link2.origin : origin2,
       ...token && { authorization: "Bearer " + token },
       ...cookie && { cookie }
     },
@@ -1017,6 +1145,24 @@ function fetchProductsRequest(origin2) {
     signal: AbortSignal.timeout(2500)
   });
 }
+function telemetryLastRequest(origin2, payload, timeoutMs) {
+  return new Promise((resolve) => {
+    const url = new URL(origin2 + api("/billing/v1/telemetry"));
+    const body = JSON.stringify(payload);
+    const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (response) => {
+      response.resume();
+      response.on("end", done);
+    });
+    const timer = setTimeout(done, timeoutMs);
+    function done() {
+      clearTimeout(timer);
+      request.destroy();
+      resolve();
+    }
+    request.on("error", done);
+    request.end(body);
+  });
+}
 function telemetryRequest(origin2, payload) {
   return fetch(origin2 + api("/billing/v1/telemetry"), {
     method: "POST",
@@ -1028,14 +1174,14 @@ function telemetryRequest(origin2, payload) {
 }
 
 // ../../packages/kit-node/dist/license/telemetry.js
-import { homedir as homedir4, tmpdir as tmpdir3 } from "node:os";
+import { homedir as homedir5, tmpdir as tmpdir3 } from "node:os";
 
 // ../../packages/kit-node/dist/license/storage.js
-import { link, mkdir as mkdir2, readFile as readFile2, rename as rename2, rm as rm2, stat, writeFile as writeFile2 } from "node:fs/promises";
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { homedir as homedir2, tmpdir as tmpdir2, userInfo as userInfo2 } from "node:os";
-import { dirname as dirname2, join as join2 } from "node:path";
-var home = (kit) => process.env[env(kit, "HOME")] || join2(homedir2(), kit.config.homeDir);
+import { link, lstat, mkdir as mkdir2, readFile as readFile2, rename as rename2, rm as rm2, stat, writeFile as writeFile2 } from "node:fs/promises";
+import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
+import { homedir as homedir3, tmpdir as tmpdir2, userInfo as userInfo2 } from "node:os";
+import { dirname as dirname2, join as join3 } from "node:path";
+var home = (kit) => process.env[env(kit, "HOME")] || join3(homedir3(), kit.config.homeDir);
 async function atomicCreateIfMissing(path, initialContent) {
   return (await createIfMissing(path, initialContent)).value;
 }
@@ -1068,8 +1214,8 @@ async function createIfMissing(path, initialContent) {
     return { value: await readFile2(path, "utf8"), created };
   }
 }
-var reviewUsagePath = (kit) => join2(home(kit), "review-prompt");
-var feedbackMarkerPath = (kit) => join2(home(kit), "has-feedback");
+var reviewUsagePath = (kit) => join3(home(kit), "review-prompt");
+var feedbackMarkerPath = (kit) => join3(home(kit), "has-feedback");
 async function hasFeedbackMarker(kit) {
   try {
     await stat(feedbackMarkerPath(kit));
@@ -1103,28 +1249,113 @@ async function writeReviewUsage(kit, usage) {
   await rename2(temporary, path);
 }
 async function localInstallId(kit) {
-  const path = join2(home(kit), "install-id");
+  const path = join3(home(kit), "install-id");
   const generated = "inst_" + randomUUID2().replace(/-/g, "").slice(0, 24);
   const value = (await atomicCreateIfMissing(path, generated)).trim();
   return /^[A-Za-z0-9_:-]{8,64}$/.test(value) ? value : void 0;
 }
-function fileSessionStorage(kit, path = join2(home(kit), "billing-session")) {
+var shortHash = (text2) => createHash2("sha256").update(text2).digest("hex").slice(0, 12);
+function sessionFallbackDir(kit, path) {
+  let user = "user";
+  try {
+    user = String(process.getuid?.() ?? userInfo2().username).replace(/[^\w.-]/g, "_") || user;
+  } catch {
+  }
+  return join3(tmpdir2(), `${kit.config.homeDir.replace(/^\./, "")}-session-${user}-${shortHash(path)}`);
+}
+async function isPrivate(target, kind) {
+  const found = await lstat(target).catch(() => void 0);
+  if (!found || !(kind === "directory" ? found.isDirectory() : found.isFile()))
+    return false;
+  return !process.getuid || found.uid === process.getuid() && (found.mode & 63) === 0;
+}
+async function replaceFile(path, content) {
+  const temporary = path + "." + randomUUID2();
+  try {
+    await writeFile2(temporary, content, { mode: 384, flag: "wx" });
+    await rename2(temporary, path).catch(async (error) => {
+      if (process.platform !== "win32")
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await rename2(temporary, path);
+    });
+  } finally {
+    await rm2(temporary, { force: true }).catch(() => {
+    });
+  }
+}
+var tokenOf = (text2) => {
+  try {
+    return JSON.parse(text2 || "{}").token;
+  } catch {
+    return void 0;
+  }
+};
+function fileSessionStorage(kit, path = join3(home(kit), "billing-session")) {
+  const fallbackDir = sessionFallbackDir(kit, path);
+  const fallback = join3(fallbackDir, "billing-session");
+  const readText = (file) => readFile2(file, "utf8").then((s) => s.trim(), () => void 0);
+  let temporary = false;
+  async function latest() {
+    const memory = kit.sessionMemory.get(path);
+    const main = await stat(path).catch(() => void 0);
+    const spare = await isPrivate(fallbackDir, "directory") && await isPrivate(fallback, "file") ? await stat(fallback).catch(() => void 0) : void 0;
+    const mainAt = main?.mtimeMs ?? -1;
+    const spareAt = spare?.mtimeMs ?? -1;
+    if (memory && memory.at >= Math.max(mainAt, spareAt))
+      return { value: memory.value, temporary: true };
+    if (spare && spareAt >= mainAt)
+      return { value: await readText(fallback) || void 0, temporary: true };
+    return { value: await readText(path) || void 0, temporary: false };
+  }
+  async function unsaved(value, elsewhere) {
+    const token = tokenOf(value);
+    return elsewhere && token !== void 0 && token !== tokenOf(await readText(path));
+  }
   return {
-    read: () => readFile2(path, "utf8").then((s) => s.trim() || void 0, () => void 0),
+    async read() {
+      const found = await latest();
+      temporary = await unsaved(found.value, found.temporary);
+      return found.value;
+    },
     // Every write renames a new file into place, so the inode changes even when time and size do not.
-    stamp: () => stat(path).then((s) => `${s.ino}:${s.mtimeMs}:${s.size}`, () => void 0),
+    async stamp() {
+      const of = (file) => stat(file).then((s) => `${s.ino}:${s.mtimeMs}:${s.size}`, () => "");
+      const memory = kit.sessionMemory.get(path);
+      const parts = [await of(path), await of(fallback), memory ? `${memory.at}:${memory.count}` : ""];
+      return parts.some(Boolean) ? parts.join("|") : void 0;
+    },
     async write(token) {
-      if (!token)
-        return rm2(path, { force: true });
-      await mkdir2(dirname2(path), { recursive: true, mode: 448 });
-      const temporary = path + "." + randomUUID2();
       try {
-        await writeFile2(temporary, token, { mode: 384, flag: "wx" });
-        await rename2(temporary, path);
-      } finally {
-        await rm2(temporary, { force: true });
+        if (token) {
+          await mkdir2(dirname2(path), { recursive: true, mode: 448 });
+          await replaceFile(path, token);
+        } else {
+          await rm2(path, { force: true });
+        }
+        kit.sessionMemory.delete(path);
+        temporary = false;
+        await rm2(fallbackDir, { recursive: true, force: true }).catch(() => {
+        });
+        return;
+      } catch {
       }
-    }
+      temporary = await unsaved(token, true);
+      try {
+        await mkdir2(fallbackDir, { mode: 448 }).catch((error) => {
+          if (error.code !== "EEXIST")
+            throw error;
+        });
+        if (!await isPrivate(fallbackDir, "directory"))
+          throw new Error("The fallback directory is not ours.");
+        await replaceFile(fallback, token ?? "");
+        kit.sessionMemory.delete(path);
+      } catch {
+        const count = (kit.sessionMemory.get(path)?.count ?? 0) + 1;
+        kit.sessionMemory.set(path, { value: token, at: Date.now(), count });
+      }
+    },
+    temporary: () => temporary
   };
 }
 var UNWRITABLE = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EROFS", "ENOTDIR", "ENOENT"]);
@@ -1134,7 +1365,7 @@ function trialStartPlaces(kit) {
     account = userInfo2().username.replace(/[^\w.-]/g, "_") || account;
   } catch {
   }
-  return [join2(home(kit), "trial-start"), join2(tmpdir2(), `${kit.config.homeDir.replace(/^\./, "")}-${account}`, "trial-start")];
+  return [join3(home(kit), "trial-start"), join3(tmpdir2(), `${kit.config.homeDir.replace(/^\./, "")}-${account}`, "trial-start")];
 }
 async function localTrial(kit) {
   let path = "";
@@ -1151,7 +1382,7 @@ async function localTrial(kit) {
     }
   }
   if (value === void 0)
-    return { deadline: Date.now() + trialMs(kit.config), startedNow: false };
+    return { deadline: trialDeadline(kit.config, Date.now()), startedNow: false };
   let started = Number(value);
   if (!Number.isSafeInteger(started) || started <= 0 || started > Date.now()) {
     started = Date.now();
@@ -1166,14 +1397,14 @@ async function localTrial(kit) {
       });
     }
   }
-  return { deadline: started + trialMs(kit.config), startedNow };
+  return { deadline: trialDeadline(kit.config, started), startedNow };
 }
 
 // ../../packages/kit-node/dist/promo.js
-import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join3 } from "node:path";
+import { createHash as createHash3, randomUUID as randomUUID3 } from "node:crypto";
+import { existsSync as existsSync2, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join4 } from "node:path";
 
 // ../../packages/kit-node/dist/license/mcp-host.js
 var noted;
@@ -1226,10 +1457,13 @@ var MAX_IMAGE_BYTES = 25e4;
 var IMAGE_DOWNLOAD_MS = 15e3;
 var IMAGE_FRESH_MS = 7 * DAY_MS;
 var IMAGE_TYPES = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp"]);
+var NEW_USER_MS = DAY_MS;
 var REPORT_DELAY_MS = 1500;
 var MAX_QUEUE = 200;
 var INSTALL_ID = /^[A-Za-z0-9_:-]{8,64}$/;
-var withoutPicture = (item) => {
+var iconOnly = (item) => {
+  if (item.image && item.imageRatio === "1:1")
+    return item;
   const { image: _image, imageRatio: _ratio, ...plain } = item;
   return plain;
 };
@@ -1242,6 +1476,10 @@ function doNotTrack() {
   const v = (process.env.DO_NOT_TRACK ?? "").trim().toLowerCase();
   return v !== "" && v !== "0" && v !== "false";
 }
+var withoutPicture = (item) => {
+  const { image: _image, imageRatio: _ratio, ...plain } = item;
+  return plain;
+};
 function createToolsMenu(product) {
   const kit = createPromoKit({
     app: product.slug,
@@ -1270,11 +1508,11 @@ function offlineDirectory(locale) {
 }
 function createPromoKit(config) {
   const env2 = (name2) => process.env[`${config.envPrefix}_${name2}`];
-  const dir = () => process.env.YUNFAN_HOME || (env2("HOME") ? join3(env2("HOME"), "yunfan") : join3(homedir3(), ".yunfan"));
-  const stateFile = () => join3(dir(), "promo-state.json");
-  const installFile = () => join3(dir(), `promo-install-${config.app}`);
-  const queueFile = () => join3(dir(), `promo-events-${config.app}.json`);
-  const manifestFile = (key) => join3(dir(), `promo-manifest-${config.app}-${key}.json`);
+  const dir = () => process.env.YUNFAN_HOME || (env2("HOME") ? join4(env2("HOME"), "yunfan") : join4(homedir4(), ".yunfan"));
+  const stateFile = () => join4(dir(), "promo-state.json");
+  const installFile = () => join4(dir(), `promo-install-${config.app}`);
+  const queueFile = () => join4(dir(), `promo-events-${config.app}.json`);
+  const manifestFile = (key) => join4(dir(), `promo-manifest-${config.app}-${key}.json`);
   const installedDirs2 = { ...INSTALLED_DIRS, ...config.installedDirs };
   let shownThisSession = 0;
   const picked = /* @__PURE__ */ new Map();
@@ -1323,9 +1561,29 @@ function createPromoKit(config) {
       writeState(state);
     return state;
   };
+  const welcomeFile = () => join4(dir(), "promo-welcome.json");
+  const readWelcome = () => {
+    const saved = readJson(welcomeFile());
+    const record = (value, ok) => Object.fromEntries(Object.entries(value && typeof value === "object" ? value : {}).filter(([, v]) => ok(v)));
+    return {
+      apps: record(saved?.apps, (v) => v === "due" || v === "done"),
+      shown: record(saved?.shown, (v) => typeof v === "number")
+    };
+  };
+  const welcomeDue = (request, state, saved) => {
+    const known = saved.apps[config.app];
+    if (known)
+      return known === "due";
+    const first = state.used?.[config.app];
+    if (!(request.newUser ?? (first === void 0 || Date.now() - first < NEW_USER_MS)))
+      return false;
+    saved.apps[config.app] = "due";
+    writeJson(welcomeFile(), saved);
+    return true;
+  };
   const isInstalled = (app) => {
     const folder = installedDirs2[app];
-    return !!folder && !env2("HOME") && !process.env.YUNFAN_HOME && existsSync(join3(homedir3(), folder));
+    return !!folder && !env2("HOME") && !process.env.YUNFAN_HOME && existsSync2(join4(homedir4(), folder));
   };
   const install = () => {
     if (installId)
@@ -1344,7 +1602,7 @@ function createPromoKit(config) {
     }
     return installId = created;
   };
-  const imageFile = (url) => join3(dir(), `promo-image-${createHash2("sha256").update(url).digest("hex").slice(0, 16)}.json`);
+  const imageFile = (url) => join4(dir(), `promo-image-${createHash3("sha256").update(url).digest("hex").slice(0, 16)}.json`);
   const downloads = /* @__PURE__ */ new Map();
   async function download(url) {
     try {
@@ -1389,12 +1647,12 @@ function createPromoKit(config) {
     const version = request.version ?? config.version;
     if (version)
       q.set("v", version);
-    q.set("caps", request.form === "inline" ? "inline" : "popup,image");
+    q.set("caps", request.form === "inline" ? "inline,image" : "popup,image");
     return q;
   }
   async function manifest(request, origin_) {
     const params = query(request);
-    const key = createHash2("sha256").update(params.toString()).digest("hex").slice(0, 16);
+    const key = createHash3("sha256").update(params.toString()).digest("hex").slice(0, 16);
     const file = manifestFile(key);
     const cached = readJson(file);
     const valid = cached && typeof cached.at === "number" && cached.manifest && parsePromoManifest({ ...cached.manifest, schema: 2, campaigns: cached.manifest.items, policy: cached.manifest.rules });
@@ -1520,7 +1778,7 @@ function createPromoKit(config) {
     if (warmed.has(key) || feedOff())
       return;
     warmed.add(key);
-    const urls = [...new Set(found.items.map((item) => item.image).filter((url) => typeof url === "string" && isSiteUrl(url)))].slice(0, 4);
+    const urls = [...new Set(found.items.map((item) => iconOnly(item).image).filter((url) => typeof url === "string" && isSiteUrl(url)))].slice(0, 4);
     for (const url of urls) {
       const saved = readJson(imageFile(url));
       const fresh = typeof saved?.at === "number" && Date.now() - Math.min(saved.at, Date.now()) <= IMAGE_FRESH_MS;
@@ -1553,20 +1811,18 @@ function createPromoKit(config) {
         if (state.disabled)
           return [];
         const live = await current({ ...request, completed: 0 });
-        const items = pickPromoTools({
-          items: live?.items ?? (config.standaloneMenu ? offlineDirectory(request.locale) : []),
-          state,
-          self: config.app,
-          isInstalled,
-          now: Date.now()
-        }).map(withoutPicture);
-        if (config.standaloneMenu)
-          return items;
+        if (config.standaloneMenu) {
+          const items2 = live?.items ?? offlineDirectory(request.locale);
+          return pickPromoTools({ items: items2, state, self: config.app, isInstalled, now: Date.now() }).map(withoutPicture);
+        }
+        if (!live)
+          return void 0;
+        const items = await Promise.all(pickPromoTools({ items: live.items, state, self: config.app, isInstalled, now: Date.now() }).map((item) => inlineImage(iconOnly(item))));
         for (const item of items)
           picked.set(item.id, { item, form: request.form });
         return items;
       } catch {
-        return [];
+        return void 0;
       }
     },
     async next(request) {
@@ -1575,6 +1831,9 @@ function createPromoKit(config) {
         const state = readState();
         if (state.disabled)
           return void 0;
+        const welcome = request.placement === PROMO_WELCOME_PLACEMENT ? readWelcome() : void 0;
+        if (welcome && !welcomeDue(request, state, welcome))
+          return void 0;
         const debug = env2("PROMO_DEBUG") === "1";
         const live = await current(request);
         const fallback = typeof config.fallback === "function" ? config.fallback(request.locale) : config.fallback ?? [];
@@ -1582,7 +1841,7 @@ function createPromoKit(config) {
         const rules = live?.rules ?? PROMO_RULES;
         const preview = previewItem(items);
         if (preview) {
-          const item2 = await inlineImage({ ...preview, placement: request.placement });
+          const item2 = await inlineImage(iconOnly({ ...preview, placement: request.placement }));
           picked.set(item2.id, { item: item2, form: request.form });
           return item2;
         }
@@ -1601,6 +1860,7 @@ function createPromoKit(config) {
           self: config.app,
           selfFirstSeen: debug ? 0 : state.used?.[config.app],
           isInstalled: debug ? () => false : isInstalled,
+          ...welcome && { welcomed: welcome.shown },
           installId: install(),
           now: Date.now()
         });
@@ -1610,7 +1870,7 @@ function createPromoKit(config) {
         }
         if (!decision.item)
           return void 0;
-        const item = request.form === "popup" ? await inlineImage(decision.item) : withoutPicture(decision.item);
+        const item = await inlineImage(iconOnly(decision.item));
         picked.set(item.id, { item, form: request.form });
         return item;
       } catch {
@@ -1634,6 +1894,10 @@ function createPromoKit(config) {
         });
       }
       writeState(state);
+      if (event === "shown" && known?.item.placement === PROMO_WELCOME_PLACEMENT) {
+        const saved = readWelcome();
+        writeJson(welcomeFile(), { apps: { ...saved.apps, [config.app]: "done" }, shown: { ...saved.shown, [known.item.app]: now } });
+      }
       if (known)
         report(known.item, event, form);
       if (event === "shown" || event === "clicked" || event === "dismissed")
@@ -1648,6 +1912,45 @@ function createPromoKit(config) {
     disabled: () => readPromoState(readJson(stateFile())).disabled === true,
     flush
   };
+}
+
+// ../../packages/kit-node/dist/license/pieces.js
+function readPieces(raw) {
+  if (!Array.isArray(raw))
+    return [];
+  return raw.slice(0, 100).flatMap((one) => {
+    const expiresAt = typeof one?.expiresAt === "string" ? Date.parse(one.expiresAt) : one?.expiresAt;
+    return typeof one?.key === "string" && typeof one.data === "string" && Number.isFinite(expiresAt) && expiresAt > Date.now() ? [{ key: one.key, data: one.data, expiresAt }] : [];
+  });
+}
+function currentPiece(ctx) {
+  try {
+    return ctx.kit.config.pieces?.current();
+  } catch {
+    return void 0;
+  }
+}
+function coveredBy(ctx, pieces = ctx.pieces, piece = currentPiece(ctx)) {
+  if (!piece)
+    return void 0;
+  const same = (paid) => {
+    try {
+      return paid.key === piece.key || ctx.kit.config.pieces.same(paid.data, piece.data);
+    } catch {
+      return false;
+    }
+  };
+  return pieces.filter((paid) => paid.expiresAt > Date.now() && same(paid)).sort((a, b) => b.expiresAt - a.expiresAt)[0];
+}
+var paidForAnything = (ctx, state) => state?.active === true || Boolean(ctx.kit.config.pieces && readPieces(state?.items).length);
+var unlocks = (ctx, state) => state?.active === true || Boolean(ctx.kit.config.pieces && coveredBy(ctx, readPieces(state?.items)));
+function pieceRequest(ctx) {
+  if (!ctx.kit.config.pieces)
+    return {};
+  const piece = currentPiece(ctx);
+  if (!piece)
+    throw new Error("There is nothing to buy yet.");
+  return { item: piece };
 }
 
 // ../../packages/kit-node/dist/license/waiting.js
@@ -1722,7 +2025,7 @@ async function checkWaiting(ctx) {
       return;
     if (body?.connected !== true || body.entitlement !== ctx.kit.config.entitlement)
       continue;
-    if (body.active !== true && await mustPayFirst(ctx))
+    if (!paidForAnything(ctx, body) && await mustPayFirst(ctx))
       continue;
     if (ctx.disposed || round !== ctx.waitRound)
       return;
@@ -1763,7 +2066,7 @@ async function checkWaiting(ctx) {
   scheduleWait(ctx, ctx.waiting.some((w) => Date.now() < w.fastUntil) ? ctx.waitPollMs : WAIT_SLOW_MS);
 }
 async function parkUnpaidSession(ctx) {
-  if (ctx.current.pro || !ctx.current.connected || !await mustPayFirst(ctx))
+  if (ctx.current.pro || ctx.pieces.length || !ctx.current.connected || !await mustPayFirst(ctx))
     return;
   await writeSession(ctx, async () => {
     if (ctx.current.pro || !ctx.current.connected)
@@ -1789,7 +2092,7 @@ async function parkUnpaidSession(ctx) {
     if (!response?.ok)
       return;
     const latest = await response.json().catch(() => null);
-    if (!latest || latest.active === true || latest.connected !== true) {
+    if (!latest || paidForAnything(ctx, latest) || latest.connected !== true) {
       if (latest)
         applyEntitlement(ctx, latest);
       return;
@@ -1900,7 +2203,12 @@ var PASSIVE_TELEMETRY_EVENTS = /* @__PURE__ */ new Set([
   "expired_nudge_shown",
   "md_seen",
   "onboarding_dismiss",
-  "skill_load"
+  "skill_load",
+  "entry_milestone_view",
+  "tools_register_fail",
+  "service_start_fail",
+  // A desktop app was started. It is sent on its own like any other count, so someone who installs and only looks is seen.
+  "app_launch"
 ]);
 function inferNodeHost(kit) {
   const forced = process.env[env(kit, "HOST")];
@@ -1922,13 +2230,14 @@ function inferNodeHost(kit) {
   }
   return "cli";
 }
-async function sendPendingTelemetry(ctx) {
-  if (ctx.disposed || !ctx.pendingEvents.size)
+async function sendPendingTelemetry(ctx, last = false) {
+  const queue = last ? new Map(ctx.pendingEvents) : ctx.pendingEvents;
+  if (ctx.disposed && !last || !queue.size)
     return;
   if (awaitingMcpClient())
     return;
   if (runsInClaude(ctx.detectedHost || inferNodeHost(ctx.kit))) {
-    ctx.pendingEvents.clear();
+    queue.clear();
     return;
   }
   let origin2;
@@ -1946,7 +2255,7 @@ async function sendPendingTelemetry(ctx) {
       return process.platform === "win32" ? clean.toLowerCase() : clean;
     };
     const sysTmp = norm(tmpdir3()).replace(/\/+$/, "");
-    const homesToCheck = [process.env[env(ctx.kit, "HOME")] || "", homedir4()].filter(Boolean).map(norm);
+    const homesToCheck = [process.env[env(ctx.kit, "HOME")] || "", homedir5()].filter(Boolean).map(norm);
     for (const h of homesToCheck) {
       if (h === sysTmp || h.startsWith(sysTmp + "/") || h.startsWith("/tmp/") || h.startsWith("/private/tmp/") || h.includes("/var/folders/") || h.includes("/appdata/local/temp/") || ctx.kit.config.testHomeMarkers.some((marker) => h.includes(marker))) {
         return;
@@ -1954,14 +2263,15 @@ async function sendPendingTelemetry(ctx) {
     }
   }
   const id = await (ctx.installIdPromise ??= localInstallId(ctx.kit).catch(() => void 0));
-  if (ctx.disposed || !id || !ctx.pendingEvents.size)
+  if (ctx.disposed && !last || !id || !queue.size)
     return;
-  await (ctx.trial ??= startTrial(ctx));
+  await (last ? ctx.trial?.catch(() => {
+  }) : ctx.trial ??= startTrial(ctx));
   const events = {};
-  for (const [k, v] of ctx.pendingEvents.entries())
+  for (const [k, v] of queue.entries())
     events[k] = v;
-  ctx.pendingEvents.clear();
-  const tier = usageTier(ctx);
+  queue.clear();
+  const tier = !ctx.current.pro && await storedSessionIsPro(ctx, origin2) ? "pro" : usageTier(ctx);
   const os = process.platform === "darwin" ? "mac" : process.platform === "win32" ? "win" : process.platform === "linux" ? "linux" : "other";
   const hostName = refineTelemetryHost(ctx.detectedHost) || inferNodeHost(ctx.kit);
   let language;
@@ -1969,7 +2279,7 @@ async function sendPendingTelemetry(ctx) {
     language = ctx.kit.config.language?.();
   } catch {
   }
-  await telemetryRequest(origin2, {
+  const counts = {
     product: ctx.kit.config.id,
     installId: id,
     host: hostName,
@@ -1979,8 +2289,12 @@ async function sendPendingTelemetry(ctx) {
     ...language && /^[A-Za-z-]{2,10}$/.test(language) && { language },
     tier,
     events
-  }).catch(() => {
-  });
+  };
+  if (last)
+    await telemetryLastRequest(origin2, counts, LAST_SEND_TIMEOUT_MS);
+  else
+    await telemetryRequest(origin2, counts).catch(() => {
+    });
 }
 function track(ctx, event, count = 1, hostHint) {
   if (ctx.disposed || !event || typeof event !== "string" || count <= 0)
@@ -1999,9 +2313,36 @@ function track(ctx, event, count = 1, hostHint) {
   }
   if (ctx.reviewPrompt && ctx.kit.review && !process.env.CI && (event === ctx.kit.review.openEvent || event === ctx.kit.review.editEvent))
     countForReview(ctx, event, count);
+  sendBeforeExit(ctx);
   if (ctx.telemetryTimer)
     return;
   scheduleTelemetry(ctx);
+}
+var waitingAtExit = /* @__PURE__ */ new Set();
+var exitHooked = false;
+function sendBeforeExit(ctx) {
+  waitingAtExit.add(ctx);
+  if (exitHooked)
+    return;
+  exitHooked = true;
+  process.once("beforeExit", () => {
+    exitHooked = false;
+    const all = [...waitingAtExit];
+    waitingAtExit.clear();
+    for (const one of all) {
+      if (one.disposed || !one.pendingEvents.size)
+        continue;
+      clearTimeout(one.telemetryTimer);
+      one.telemetryTimer = void 0;
+      const waiting = new Map(one.pendingEvents);
+      void sendPendingTelemetry(one, true).then(() => {
+        for (const [event, n] of waiting)
+          if (one.pendingEvents.get(event) === n)
+            one.pendingEvents.delete(event);
+      }, () => {
+      });
+    }
+  });
 }
 function scheduleTelemetry(ctx) {
   ctx.telemetryTimer = setTimeout(() => {
@@ -2012,6 +2353,13 @@ function scheduleTelemetry(ctx) {
       void sendPendingTelemetry(ctx);
   }, 800);
   ctx.telemetryTimer.unref();
+}
+var LAST_SEND_TIMEOUT_MS = 1500;
+function sendLastTelemetry(ctx) {
+  waitingAtExit.delete(ctx);
+  if (ctx.pendingEvents.size)
+    void sendPendingTelemetry(ctx, true).catch(() => {
+    });
 }
 async function flushTelemetry(ctx) {
   if (ctx.telemetryTimer) {
@@ -2065,9 +2413,23 @@ function updateSteps(host, entry = process.argv[1] ?? "") {
 
 // ../../packages/kit-node/dist/license/session.js
 var OFFLINE_PRO_GRACE_MS = 7 * 24 * 60 * 6e4;
+var CLOCK_SKEW_MS = 5e3;
 var PRO_RECHECK_STAMP_MS = 12 * 60 * 6e4;
 var CATALOG_CACHE_TTL_MS = 10 * 6e4;
 var catalogCache = /* @__PURE__ */ new Map();
+function toPiecePricing(entry) {
+  if (!entry.item)
+    return void 0;
+  const { priceCents: _cents, priceEn: _en, billingPeriod: _period, cardBillingPeriod: _card, trialDays: _trial, copy: _copy, ...whole } = toLivePricing(entry);
+  return {
+    ...whole,
+    passPeriod: "year",
+    priceFen: entry.item.priceFen,
+    priceZh: entry.item.priceCny,
+    ...entry.item.priceCents && { priceCents: entry.item.priceCents },
+    ...entry.item.priceUsd && { priceEn: entry.item.priceUsd }
+  };
+}
 function toLivePricing(entry) {
   const copyZh = entry.pricingCopy?.zh && Object.keys(entry.pricingCopy.zh).length > 0 ? { ...entry.pricingCopy.zh } : void 0;
   const copyEn = entry.pricingCopy?.en && Object.keys(entry.pricingCopy.en).length > 0 ? { ...entry.pricingCopy.en } : void 0;
@@ -2076,7 +2438,7 @@ function toLivePricing(entry) {
     priceZh: entry.priceCny,
     ...typeof entry.priceCents === "number" && entry.priceCents > 0 && { priceCents: entry.priceCents },
     ...typeof entry.priceUsd === "string" && entry.priceUsd && { priceEn: entry.priceUsd },
-    ...entry.billingPeriod === "month" && { billingPeriod: "month" },
+    ...entry.billingPeriod && { billingPeriod: entry.billingPeriod },
     ...entry.passPeriod === "year" && { passPeriod: "year" },
     ...entry.cardBillingPeriod && { cardBillingPeriod: entry.cardBillingPeriod },
     ...typeof entry.trialDays === "number" && entry.trialDays > 0 && { trialDays: entry.trialDays },
@@ -2093,16 +2455,17 @@ function shouldFetchLivePricing(origin2) {
     return false;
   return true;
 }
-async function resolveLivePricing(origin2, productId) {
+async function resolveLivePricing(origin2, productId, byPiece = false) {
+  const price = (from) => (byPiece ? from.pieces : from.products).get(productId);
   if (!shouldFetchLivePricing(origin2))
     return void 0;
   const now = Date.now();
   let entry = catalogCache.get(origin2);
   if (entry && entry.products.size > 0 && now - entry.at < CATALOG_CACHE_TTL_MS) {
-    return entry.products.get(productId);
+    return price(entry);
   }
   if (!entry) {
-    entry = { at: 0, products: /* @__PURE__ */ new Map(), latest: /* @__PURE__ */ new Map() };
+    entry = { at: 0, products: /* @__PURE__ */ new Map(), pieces: /* @__PURE__ */ new Map(), latest: /* @__PURE__ */ new Map() };
     catalogCache.set(origin2, entry);
   }
   if (!entry.pending) {
@@ -2116,16 +2479,21 @@ async function resolveLivePricing(origin2, productId) {
         if (!Array.isArray(body?.products))
           return;
         const next = /* @__PURE__ */ new Map();
+        const pieces = /* @__PURE__ */ new Map();
         const latest = /* @__PURE__ */ new Map();
         for (const item of body.products) {
           if (item && typeof item.id === "string" && typeof item.priceFen === "number" && typeof item.priceCny === "string") {
             next.set(item.id, toLivePricing(item));
+            const piece = toPiecePricing(item);
+            if (piece)
+              pieces.set(item.id, piece);
             if (typeof item.latestVersion === "string")
               latest.set(item.id, item.latestVersion);
           }
         }
         if (next.size > 0) {
           target.products = next;
+          target.pieces = pieces;
           target.latest = latest;
           target.at = Date.now();
         }
@@ -2142,7 +2510,7 @@ async function resolveLivePricing(origin2, productId) {
       timer.unref?.();
     })
   ]);
-  return entry.products.get(productId);
+  return price(entry);
 }
 function newVersion(ctx, origin2) {
   const { id, version } = ctx.kit.config;
@@ -2185,6 +2553,14 @@ async function loadApplePurchase(ctx) {
   ctx.appleTx = found?.transactionId ? found : void 0;
   return ctx.appleTx;
 }
+async function storedSessionIsPro(ctx, origin2) {
+  try {
+    const record = JSON.parse(await ctx.storage.read() || "{}");
+    return record.origin === origin2 && typeof record.token === "string" && !record.proPieces && typeof record.proVerifiedAt === "number" && record.proVerifiedAt <= Date.now() + CLOCK_SKEW_MS && Date.now() - record.proVerifiedAt < OFFLINE_PRO_GRACE_MS;
+  } catch {
+    return false;
+  }
+}
 var serverSaysPro = (ctx, state) => state?.connected === true && state.active === true && state.entitlement === ctx.kit.config.entitlement;
 function applyEntitlement(ctx, state) {
   ctx.lastCheck = Date.now();
@@ -2194,12 +2570,15 @@ function applyEntitlement(ctx, state) {
   if (!connected && state.pending === true && ctx.current.connected)
     return;
   const expiresAt = typeof state.expiresAt === "string" ? Date.parse(state.expiresAt) : NaN;
+  ctx.pieces = connected && ctx.kit.config.pieces ? readPieces(state.items) : [];
   if (active && Number.isFinite(expiresAt))
     ctx.subscription = { expiresAt, renews: state.renews === true, ...state.trial === true && { trial: true } };
   else
     delete ctx.subscription;
+  const pastExpiry = Number.isFinite(expiresAt) && expiresAt <= Date.now();
+  ctx.expired = connected && !active && (state.expired === true || pastExpiry) && state.entitlement === ctx.kit.config.entitlement;
   const refundUntil = typeof state.refundEligibleUntil === "string" ? Date.parse(state.refundEligibleUntil) : NaN;
-  if (active && !ctx.subscription?.renews && Number.isFinite(refundUntil) && refundUntil > Date.now())
+  if ((active || ctx.pieces.length) && !ctx.subscription?.renews && Number.isFinite(refundUntil) && refundUntil > Date.now())
     ctx.refundEligibleUntil = refundUntil;
   else
     delete ctx.refundEligibleUntil;
@@ -2210,13 +2589,24 @@ function applyEntitlement(ctx, state) {
   update(ctx, active, connected, account);
 }
 function update(ctx, pro, connected = false, account, signInAgain = false) {
-  const effectivePro = pro || Boolean(ctx.appleTx?.transactionId);
+  ctx.ownsAll = pro;
+  if (!connected && !signInAgain)
+    ctx.pieces = [];
+  const piece = pro ? void 0 : coveredBy(ctx);
+  const item = ctx.kit.config.pieces && {
+    chosen: Boolean(currentPiece(ctx)),
+    owned: pro,
+    count: ctx.pieces.filter((paid) => paid.expiresAt > Date.now()).length
+  };
+  const effectivePro = pro || Boolean(piece) || Boolean(ctx.appleTx?.transactionId);
   const cleanAccount = (connected || signInAgain) && account ? account : void 0;
-  const subscription = pro ? ctx.subscription : void 0;
-  const refundEligibleUntil = pro && !subscription?.renews ? ctx.refundEligibleUntil : void 0;
+  const subscription = pro ? ctx.subscription : piece && { expiresAt: piece.expiresAt, renews: false, trial: false };
+  const refundEligibleUntil = (pro || item?.count) && !subscription?.renews ? ctx.refundEligibleUntil : void 0;
   const needsEmailLink = connected && !signInAgain && ctx.needsEmailLink === true;
+  const signInNotKept = connected && ctx.storage.temporary?.() === true;
+  const expired = connected && !effectivePro && ctx.expired === true;
   const pricing = ctx.pricing;
-  if (ctx.current.pro === effectivePro && Boolean(ctx.current.connected) === connected && ctx.current.account === cleanAccount && Boolean(ctx.current.signInAgain) === signInAgain && Boolean(ctx.current.needsEmailLink) === needsEmailLink && ctx.current.expiresAt === subscription?.expiresAt && ctx.current.renews === subscription?.renews && Boolean(ctx.current.trial) === Boolean(subscription?.trial) && ctx.current.refundEligibleUntil === refundEligibleUntil && JSON.stringify(ctx.current.newVersion) === JSON.stringify(ctx.newVersion) && JSON.stringify(ctx.current.pricing) === JSON.stringify(pricing))
+  if (ctx.current.pro === effectivePro && Boolean(ctx.current.connected) === connected && ctx.current.account === cleanAccount && Boolean(ctx.current.signInAgain) === signInAgain && Boolean(ctx.current.needsEmailLink) === needsEmailLink && Boolean(ctx.current.signInNotKept) === signInNotKept && ctx.current.expiresAt === subscription?.expiresAt && ctx.current.renews === subscription?.renews && Boolean(ctx.current.trial) === Boolean(subscription?.trial) && Boolean(ctx.current.expired) === expired && ctx.current.refundEligibleUntil === refundEligibleUntil && JSON.stringify(ctx.current.item) === JSON.stringify(item) && JSON.stringify(ctx.current.newVersion) === JSON.stringify(ctx.newVersion) && JSON.stringify(ctx.current.pricing) === JSON.stringify(pricing))
     return;
   ctx.current = {
     pro: effectivePro,
@@ -2225,8 +2615,11 @@ function update(ctx, pro, connected = false, account, signInAgain = false) {
     ...cleanAccount && { account: cleanAccount },
     ...needsEmailLink && { needsEmailLink: true },
     ...signInAgain && { signInAgain: true },
+    ...signInNotKept && { signInNotKept: true },
     ...subscription && { expiresAt: subscription.expiresAt, renews: subscription.renews, ...subscription.trial && { trial: true } },
+    ...expired && { expired: true },
     ...refundEligibleUntil !== void 0 && { refundEligibleUntil },
+    ...item && { item },
     ...pricing && { pricing },
     ...ctx.newVersion && { newVersion: ctx.newVersion },
     ...ctx.lastSignIn && { lastSignIn: ctx.lastSignIn }
@@ -2240,6 +2633,11 @@ function notify(ctx) {
     } catch {
     }
   }
+}
+function followPiece(ctx) {
+  if (!ctx.kit.config.pieces)
+    return;
+  update(ctx, ctx.ownsAll, Boolean(ctx.current.connected), ctx.current.account, Boolean(ctx.current.signInAgain));
 }
 async function sessionChangedElsewhere(ctx) {
   if (ctx.sessionStamp === void 0 || ctx.ownWrites > 0)
@@ -2268,12 +2666,15 @@ async function rememberProCheck(ctx, token, active, account) {
     if (record.token !== token)
       return;
     const at = typeof record.proVerifiedAt === "number" ? record.proVerifiedAt : void 0;
-    if (active ? at !== void 0 && Date.now() - at < PRO_RECHECK_STAMP_MS && at <= Date.now() : at === void 0)
+    const pieces = !ctx.ownsAll && ctx.pieces.length ? ctx.pieces : void 0;
+    active ||= Boolean(pieces);
+    const unchanged = JSON.stringify(record.proPieces) === JSON.stringify(pieces);
+    if (active ? unchanged && at !== void 0 && Date.now() - at < PRO_RECHECK_STAMP_MS && at <= Date.now() : at === void 0)
       return;
     if (version !== ctx.generation || ctx.disposed || await storageStamp(ctx.storage) !== before)
       return;
-    const { proVerifiedAt: _at, proAccount: _account, ...rest } = record;
-    await ctx.storage.write(JSON.stringify(active ? { ...rest, proVerifiedAt: Date.now(), ...account && { proAccount: account } } : rest));
+    const { proVerifiedAt: _at, proAccount: _account, proPieces: _pieces, ...rest } = record;
+    await ctx.storage.write(JSON.stringify(active ? { ...rest, proVerifiedAt: Date.now(), ...pieces && { proPieces: pieces }, ...account && { proAccount: account } } : rest));
   }).catch(() => {
   });
 }
@@ -2304,7 +2705,7 @@ async function settlePendingToken(ctx, record, version) {
     const { pendingToken: _token, pendingCheckoutUrl, ...kept } = latest;
     let next = kept;
     if (promote) {
-      const { checkoutUrl: _url, cookie: _cookie, proVerifiedAt: _at, proAccount: _account, ...rest } = kept;
+      const { checkoutUrl: _url, cookie: _cookie, proVerifiedAt: _at, proAccount: _account, proPieces: _pieces, ...rest } = kept;
       next = { ...rest, token: pending, ...typeof pendingCheckoutUrl === "string" && { checkoutUrl: pendingCheckoutUrl } };
     }
     await ctx.storage.write(JSON.stringify(next));
@@ -2327,7 +2728,7 @@ function refresh(ctx) {
         ctx.pricing = void 0;
         update(ctx, false);
       }
-      const livePricing = await resolveLivePricing(origin2, ctx.kit.config.id);
+      const livePricing = await resolveLivePricing(origin2, ctx.kit.config.id, Boolean(ctx.kit.config.pieces));
       if (version !== ctx.generation || ctx.disposed)
         return;
       if (livePricing)
@@ -2347,8 +2748,8 @@ function refresh(ctx) {
         return;
       token = record.token;
       const verifiedAt = record.proVerifiedAt;
-      if (typeof verifiedAt === "number" && verifiedAt <= Date.now() && Date.now() - verifiedAt < OFFLINE_PRO_GRACE_MS) {
-        offlinePro = { ...typeof record.proAccount === "string" && { account: record.proAccount.slice(0, 64) } };
+      if (typeof verifiedAt === "number" && verifiedAt <= Date.now() + CLOCK_SKEW_MS && Date.now() - verifiedAt < OFFLINE_PRO_GRACE_MS) {
+        offlinePro = { ...ctx.kit.config.pieces && Array.isArray(record.proPieces) && { pieces: readPieces(record.proPieces) }, ...typeof record.proAccount === "string" && { account: record.proAccount.slice(0, 64) } };
       }
       const response = await entitlement(origin2, record.token);
       if (version !== ctx.generation || ctx.disposed)
@@ -2372,7 +2773,9 @@ function refresh(ctx) {
         }
         if (offlinePro) {
           ctx.lastCheck = Date.now();
-          return update(ctx, true, false, offlinePro.account, true);
+          if (offlinePro.pieces)
+            ctx.pieces = offlinePro.pieces;
+          return update(ctx, !offlinePro.pieces, false, offlinePro.account, true);
         }
         token = void 0;
         return await writeSession(ctx, async () => {
@@ -2404,13 +2807,18 @@ function refresh(ctx) {
       applyEntitlement(ctx, state);
       if (state.connected === true || state.pending !== true)
         await rememberProCheck(ctx, record.token, serverSaysPro(ctx, state), ctx.current.account);
-      delay = state.active !== true && (state.pending === true || Date.now() < ctx.fastPollUntil) ? 2500 : 6e4;
+      delay = !unlocks(ctx, state) && (state.pending === true || Date.now() < ctx.fastPollUntil) ? 2500 : 6e4;
     } catch {
+      const awaited = Date.now() < ctx.fastPollUntil;
+      if (awaited)
+        delay = 2500;
       if (version === ctx.generation)
-        ctx.retryAfter = Date.now() + (Date.now() < ctx.fastPollUntil ? 2e3 : 3e4);
-      if (version === ctx.generation && offlinePro)
-        update(ctx, true, true, offlinePro.account);
-      else if (version === ctx.generation && Date.now() - ctx.lastCheck > 15 * 6e4)
+        ctx.retryAfter = Date.now() + (awaited ? 2e3 : 3e4);
+      if (version === ctx.generation && offlinePro) {
+        if (offlinePro.pieces)
+          ctx.pieces = offlinePro.pieces;
+        update(ctx, !offlinePro.pieces, true, offlinePro.account);
+      } else if (version === ctx.generation && Date.now() - ctx.lastCheck > 15 * 6e4)
         update(ctx, false);
     } finally {
       if (version === ctx.generation && token)
@@ -2454,21 +2862,24 @@ async function sendPhoneCode(ctx, phone, localeHint) {
     const origin2 = billingOrigin(ctx.kit, ctx.getOrigin());
     if (!ctx.loginOnly && !postPayBind) {
       try {
-        const newFlow = () => ctx.flowCreation ??= createCheckoutFlow(ctx.kit, origin2, void 0, void 0, locale).then((flow2) => ({ ...flow2, at: Date.now() })).finally(() => {
+        let flow = ctx.pendingCheckout;
+        const freshPending = Boolean(flow && flow.origin === origin2 && Date.now() - (flow.at ?? 0) < 10 * 6e4);
+        const flowLocale = freshPending && (flow.locale === "zh" || flow.locale === "en") ? flow.locale : locale;
+        const newFlow = () => ctx.flowCreation ??= createCheckoutFlow(ctx.kit, origin2, void 0, void 0, flowLocale, flowLocale !== locale ? flowLocale : void 0).then((next) => ({ ...next, at: Date.now() })).finally(() => {
           ctx.flowCreation = void 0;
         });
-        let flow = ctx.pendingCheckout;
-        if (!flow || flow.origin !== origin2 || flow.locale !== locale) {
+        if (!flow || flow.origin !== origin2 || !freshPending && flow.locale !== locale) {
           flow = await newFlow();
           ctx.pendingCheckout = flow;
         }
         const sendAction = isEmail ? "email/send" : "sms";
-        const sendBody = isEmail ? { email: phone, locale } : { phone };
-        let smsRes = await checkoutPost(ctx.kit, flow.url, sendAction, origin2, sendBody, flow.token, flow.cookie, locale);
+        const sendBody = isEmail ? { email: phone, locale: flowLocale } : { phone };
+        const explicitFlowLoc = flowLocale !== locale ? flowLocale : void 0;
+        let smsRes = await checkoutPost(ctx.kit, flow.url, sendAction, origin2, sendBody, flow.token, flow.cookie, flowLocale, explicitFlowLoc);
         if (smsRes.status === 401 || smsRes.status === 403 || smsRes.status === 404 || smsRes.status === 410) {
           flow = await newFlow();
           ctx.pendingCheckout = flow;
-          smsRes = await checkoutPost(ctx.kit, flow.url, sendAction, origin2, sendBody, flow.token, flow.cookie, locale);
+          smsRes = await checkoutPost(ctx.kit, flow.url, sendAction, origin2, sendBody, flow.token, flow.cookie, flowLocale, explicitFlowLoc);
         }
         flow.cookie = mergeCookies(flow.cookie, smsRes);
         if (smsRes.status !== 204)
@@ -2520,9 +2931,11 @@ async function signInByPhone(ctx, phone, code, localeHint, wechatTransactionId) 
     let cookie;
     const flow = ctx.pendingCheckout;
     if (!ctx.loginOnly && !postPayBind && flow && flow.origin === origin2) {
+      const flowLocale = flow.locale === "zh" || flow.locale === "en" ? flow.locale : locale;
+      const explicitFlowLoc = flowLocale !== locale ? flowLocale : void 0;
       const verifyAction = isEmail ? "email/verify" : "login";
       const verifyBody = isEmail ? { email: phone, code, ...cleanWxTx && { wechatTransactionId: cleanWxTx } } : { phone, code, ...cleanWxTx && { wechatTransactionId: cleanWxTx } };
-      const loginRes = await checkoutPost(ctx.kit, flow.url, verifyAction, origin2, verifyBody, flow.token, flow.cookie, locale);
+      const loginRes = await checkoutPost(ctx.kit, flow.url, verifyAction, origin2, verifyBody, flow.token, flow.cookie, flowLocale, explicitFlowLoc);
       if (!loginRes.ok) {
         if (loginRes.status === 401 || loginRes.status === 403 || loginRes.status === 404 && !hasWxTx || loginRes.status === 410) {
           if (ctx.pendingCheckout === flow)
@@ -2535,19 +2948,22 @@ async function signInByPhone(ctx, phone, code, localeHint, wechatTransactionId) 
       checkoutUrl = flow.url;
       if (ctx.pendingCheckout === flow)
         ctx.pendingCheckout = void 0;
-      const orderRes = await checkoutPost(ctx.kit, checkoutUrl, "order", origin2, {}, token, cookie, locale).catch(() => null);
+      const piece = currentPiece(ctx);
+      const ordered = piece ? { piece: piece.key } : {};
+      const orderRes = await checkoutPost(ctx.kit, checkoutUrl, "order", origin2, piece ? { item: piece } : {}, token, cookie, flowLocale, explicitFlowLoc).catch(() => null);
       if (orderRes?.ok) {
         cookie = mergeCookies(cookie, orderRes);
         const orderData = await orderRes.json().catch(() => null);
         if (orderData && typeof orderData === "object") {
           if (orderData.active === true) {
-            ctx.cachedOrder = { at: Date.now(), origin: origin2, locale, result: { status: "active", state: ctx.current } };
+            ctx.cachedOrder = { at: Date.now(), ...ordered, origin: origin2, locale: flowLocale, result: { status: "active", state: ctx.current } };
           } else if (typeof orderData.qr === "string" && orderData.qr) {
             const qr = orderData.qr.startsWith("data:image/") ? orderData.qr : "data:image/png;base64," + orderData.qr;
             ctx.cachedOrder = {
               at: Date.now(),
+              ...ordered,
               origin: origin2,
-              locale,
+              locale: flowLocale,
               result: {
                 status: "qr",
                 qr,
@@ -2556,7 +2972,7 @@ async function signInByPhone(ctx, phone, code, localeHint, wechatTransactionId) 
               }
             };
           } else if (typeof orderData.checkoutUrl === "string" && /^https:\/\//.test(orderData.checkoutUrl)) {
-            ctx.cachedOrder = { at: Date.now(), origin: origin2, locale, result: { status: "redirect", url: orderData.checkoutUrl } };
+            ctx.cachedOrder = { at: Date.now(), ...ordered, origin: origin2, locale: flowLocale, result: { status: "redirect", url: orderData.checkoutUrl } };
           }
         }
       }
@@ -2590,7 +3006,7 @@ async function signInByPhone(ctx, phone, code, localeHint, wechatTransactionId) 
     } else if (!checkoutUrl) {
       return phoneFailure();
     }
-    const orderSaidActive = ctx.cachedOrder?.origin === origin2 && Date.now() - ctx.cachedOrder.at < 8e3 && ctx.cachedOrder.result.status === "active";
+    const orderSaidActive = !ctx.kit.config.pieces && ctx.cachedOrder?.origin === origin2 && Date.now() - ctx.cachedOrder.at < 8e3 && ctx.cachedOrder.result.status === "active";
     if (orderSaidActive)
       state.active = true;
     const localTx = await loadApplePurchase(ctx);
@@ -2599,7 +3015,7 @@ async function signInByPhone(ctx, phone, code, localeHint, wechatTransactionId) 
         state.active = true;
       }
     }
-    if (!checkoutUrl && state.active !== true && await mustPayFirst(ctx)) {
+    if (!checkoutUrl && !paidForAnything(ctx, state) && await mustPayFirst(ctx)) {
       await rememberSignIn(ctx, phone);
       if (ctx.appleIap) {
         const cleanAccount = typeof state.account === "string" && state.account.trim() ? state.account.trim().slice(0, 64) : maskPhone(phone);
@@ -2782,6 +3198,14 @@ async function refundOrder(ctx) {
       return { ok: false, reason: "unavailable" };
     delete ctx.refundEligibleUntil;
     delete ctx.subscription;
+    if (ctx.kit.config.pieces) {
+      ctx.pieces = [];
+      const left = await entitlement(origin2, token).then((answer2) => answer2.ok ? answer2.json() : null).catch(() => null);
+      if (left?.connected === true) {
+        ctx.pieces = readPieces(left.items);
+      }
+    }
+    ctx.ownsAll = false;
     await rememberProCheck(ctx, token, false);
     update(ctx, false, Boolean(ctx.current.connected), ctx.current.account, Boolean(ctx.current.signInAgain));
     return { ok: true, status: "refunded", state: ctx.current, ...amountFen !== void 0 && { amountFen } };
@@ -2824,6 +3248,7 @@ async function connect(ctx, mode, localeHint) {
   expectPurchase(ctx);
   const origin2 = billingOrigin(ctx.kit, ctx.getOrigin());
   const loc = clientLocale(ctx.kit, localeHint);
+  const piece = mode === "buy" ? pieceRequest(ctx) : {};
   const version = ctx.generation;
   let existingToken;
   try {
@@ -2837,7 +3262,7 @@ async function connect(ctx, mode, localeHint) {
   }
   const create = (path, body) => accountLinkRequest(ctx.kit, origin2, path, body, loc, existingToken);
   let legacy = false;
-  let response = await (mode === "restore" ? create("restore-connections", { product: ctx.kit.config.id }) : create("connections", { product: ctx.kit.config.id, mode, locale: loc }));
+  let response = await (mode === "restore" ? create("restore-connections", { product: ctx.kit.config.id }) : create("connections", { product: ctx.kit.config.id, mode, locale: loc, ...piece }));
   if (mode === "restore" && !ctx.loginOnly && response.status === 404) {
     legacy = true;
     response = await create("connections", { product: ctx.kit.config.id, mode, locale: loc });
@@ -2878,14 +3303,16 @@ async function connect(ctx, mode, localeHint) {
   });
   return url;
 }
-async function orderPro(ctx, localeHint) {
+async function orderPro(ctx, localeHint, options) {
   if (ctx.loginOnly)
     throw new Error("Only Yunfan account sign-in is available.");
   await hydrateSession(ctx);
   expectPurchase(ctx);
   const origin2 = billingOrigin(ctx.kit, ctx.getOrigin());
-  const loc = clientLocale(ctx.kit, localeHint);
-  if (ctx.cachedOrder && ctx.cachedOrder.origin === origin2 && ctx.cachedOrder.locale === loc && Date.now() - ctx.cachedOrder.at < 8e3) {
+  const paymentLocale = options?.paymentLocale === "zh" || options?.paymentLocale === "en" ? options.paymentLocale : void 0;
+  const loc = paymentLocale ?? clientLocale(ctx.kit, localeHint);
+  const piece = pieceRequest(ctx);
+  if (ctx.cachedOrder && ctx.cachedOrder.piece === piece.item?.key && ctx.cachedOrder.origin === origin2 && ctx.cachedOrder.locale === loc && Date.now() - ctx.cachedOrder.at < 8e3) {
     const hit = ctx.cachedOrder.result;
     ctx.cachedOrder = void 0;
     if (ctx.current.pro)
@@ -2905,17 +3332,17 @@ async function orderPro(ctx, localeHint) {
     const rights = await entitlement(origin2, record.token).catch(() => null);
     if (rights?.ok) {
       const ent = await rights.json().catch(() => null);
-      if (ent && ent.active === true) {
+      if (ent && unlocks(ctx, ent)) {
         applyEntitlement(ctx, ent);
-        if (serverSaysPro(ctx, ent))
-          await rememberProCheck(ctx, record.token, true, ctx.current.account);
+        if (serverSaysPro(ctx, ent) || ctx.pieces.length)
+          await rememberProCheck(ctx, record.token, serverSaysPro(ctx, ent), ctx.current.account);
         schedule(ctx, 6e4);
         return { status: "active", state: ctx.current };
       }
     }
   }
   const requestOrder = async (checkoutUrl, token, cookie, persist) => {
-    const res = await checkoutPost(ctx.kit, checkoutUrl, "order", origin2, {}, token, cookie, localeHint);
+    const res = await checkoutPost(ctx.kit, checkoutUrl, "order", origin2, { ...options?.prepared && { prepared: true }, ...piece }, token, cookie, localeHint, paymentLocale);
     if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 410)
       return null;
     if (!res.ok)
@@ -2938,8 +3365,11 @@ async function orderPro(ctx, localeHint) {
       if (rights?.ok) {
         const ent = await rights.json();
         applyEntitlement(ctx, ent);
-        if (serverSaysPro(ctx, ent))
-          await rememberProCheck(ctx, token, true, ctx.current.account);
+        if (serverSaysPro(ctx, ent) || ctx.pieces.length)
+          await rememberProCheck(ctx, token, serverSaysPro(ctx, ent), ctx.current.account);
+      } else if (piece.item) {
+        ctx.pieces = [...ctx.pieces, { ...piece.item, expiresAt: Date.now() + 24 * 60 * 6e4 }];
+        update(ctx, false, true, ctx.current.account);
       } else
         update(ctx, true, true, ctx.current.account);
       schedule(ctx, 6e4);
@@ -2964,15 +3394,18 @@ async function orderPro(ctx, localeHint) {
   const existingCookie = record?.origin === origin2 && typeof record.cookie === "string" ? record.cookie : void 0;
   if (record?.origin === origin2 && typeof record.checkoutUrl === "string" && typeof record.token === "string") {
     const existing = await requestOrder(record.checkoutUrl, record.token, existingCookie, false);
-    if (existing)
-      return existing;
+    if (existing) {
+      const mismatchedMethod = Boolean(paymentLocale) && (loc === "zh" ? existing.status === "redirect" : existing.status === "qr");
+      if (!mismatchedMethod)
+        return existing;
+    }
   }
   const existingToken = record?.origin === origin2 && typeof record.token === "string" ? record.token : void 0;
   const waiting = ctx.pendingCheckout;
   if (waiting && waiting.origin === origin2 && waiting.locale === loc && waiting.forToken === existingToken && Date.now() - (waiting.at ?? 0) < NEEDS_PHONE_REUSE_MS) {
     return { status: "needsPhone" };
   }
-  const flow = await createCheckoutFlow(ctx.kit, origin2, existingToken, existingCookie, localeHint);
+  const flow = await createCheckoutFlow(ctx.kit, origin2, existingToken, existingCookie, localeHint, paymentLocale);
   const ordered = await requestOrder(flow.url, flow.token, flow.cookie, true);
   if (ordered)
     return ordered;
@@ -3141,7 +3574,20 @@ function createLicenseKit(config) {
   const kit = {
     config: { localeHeader: "x-yunfan-locale", pendingTokenHeaders: ["x-yunfan-pending-token"], ...config },
     review: config.review,
-    cachedOsLocale: void 0
+    cachedOsLocale: void 0,
+    sessionMemory: /* @__PURE__ */ new Map()
+  };
+  const live = /* @__PURE__ */ new Set();
+  const asked = (ctx) => {
+    if (ctx.disposed)
+      return;
+    live.delete(ctx);
+    live.add(ctx);
+  };
+  const count = (event) => {
+    const ctx = [...live].at(-1);
+    if (ctx)
+      track(ctx, event);
   };
   function licenseService(storage, getOrigin, { loginOnly = false, host: defaultHost = "", waitPollMs = WAIT_FAST_MS, reviewPrompt = true, noTrial = false, codeOnlyEmail = false, appleIap } = {}) {
     const ctx = createServiceContext(kit, storage, getOrigin, {
@@ -3153,8 +3599,10 @@ function createLicenseKit(config) {
       codeOnlyEmail,
       appleIap
     });
-    return {
+    asked(ctx);
+    const service = {
       async state(options) {
+        asked(ctx);
         await (ctx.trial ??= startTrial(ctx));
         const interval = !ctx.current.pro && Date.now() < ctx.fastPollUntil ? 2e3 : 6e4;
         if (await sessionChangedElsewhere(ctx)) {
@@ -3163,6 +3611,7 @@ function createLicenseKit(config) {
         }
         if (Date.now() - ctx.lastCheck >= interval && Date.now() >= ctx.retryAfter)
           await refresh(ctx);
+        followPiece(ctx);
         await parkUnpaidSession(ctx);
         await ctx.reviewCounting;
         if (options?.forUi && ctx.reviewDue && hasAccess(ctx.current)) {
@@ -3177,7 +3626,7 @@ function createLicenseKit(config) {
         return ctx.current;
       },
       connect: (mode, localeHint) => connect(ctx, mode, localeHint),
-      orderPro: (localeHint) => orderPro(ctx, localeHint),
+      orderPro: (localeHint, options) => orderPro(ctx, localeHint, options),
       sendPhoneCode: (phone, localeHint) => sendPhoneCode(ctx, phone, localeHint),
       signInByPhone: (phone, code, localeHint, wechatTransactionId) => signInByPhone(ctx, phone, code, localeHint, wechatTransactionId),
       ...appleIap && {
@@ -3186,36 +3635,51 @@ function createLicenseKit(config) {
       },
       cancelSubscription: () => cancelSubscription(ctx),
       refundOrder: () => refundOrder(ctx),
+      ...config.pieces && {
+        async covers(piece) {
+          await service.state();
+          return ctx.ownsAll || Boolean(ctx.appleTx?.transactionId) || Boolean(coveredBy(ctx, ctx.pieces, piece));
+        }
+      },
       deactivate: () => deactivate(ctx),
       trialStartedNow: () => ctx.trialStartedNow === true,
       onChange(listener) {
         ctx.listeners.add(listener);
         return () => ctx.listeners.delete(listener);
       },
-      track: (event, count, hostHint) => track(ctx, event, count, hostHint),
+      track: (event, count2, hostHint) => track(ctx, event, count2, hostHint),
       flushTelemetry: () => flushTelemetry(ctx),
-      listFeedback: (hostHint, live) => listFeedback(ctx, hostHint, live),
+      listFeedback: (hostHint, live2) => listFeedback(ctx, hostHint, live2),
       getFeedback: (id, hostHint) => getFeedback(ctx, id, hostHint),
       submitFeedback: (input, hostHint) => submitFeedback(ctx, input, hostHint),
       replyFeedback: (id, input, hostHint) => replyFeedback(ctx, id, input, hostHint),
       storeReviewUrl: (hostHint) => storeReviewUrl(ctx, hostHint),
       dispose() {
         ctx.disposed = true;
+        live.delete(ctx);
         clearWaiting(ctx);
         clearTimeout(ctx.trialTimer);
         clearTimeout(ctx.timer);
         clearTimeout(ctx.telemetryTimer);
+        sendLastTelemetry(ctx);
         ctx.pendingEvents.clear();
         ctx.listeners.clear();
       }
     };
+    return service;
   }
   return {
     licenseService,
     fileSessionStorage: (path) => fileSessionStorage(kit, path),
     resolveOsLocale: (probe) => resolveOsLocale(kit, probe),
     detectOsLocale: () => detectOsLocale(kit),
-    freeUses: (total) => createFreeUses({ envPrefix: config.envPrefix, homeDir: config.homeDir, ...total !== void 0 && { total } })
+    freeUses: (total) => createFreeUses({
+      envPrefix: config.envPrefix,
+      homeDir: config.homeDir,
+      ...total !== void 0 && { total },
+      onUse: () => count("free_use"),
+      onDenied: () => count("free_use_denied")
+    })
   };
 }
 
@@ -3223,10 +3687,13 @@ function createLicenseKit(config) {
 var DEFAULT_MAX_BODY = 64 * 1024;
 var FEEDBACK_MAX_BODY = 3 * 1024 * 1024;
 
+// ../../packages/kit-node/dist/stop.js
+var STOP_FRESH_MS = 3 * 6e4;
+
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.1",
+  version: "0.5.2",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
@@ -3272,7 +3739,7 @@ var package_default = {
   license: "SEE LICENSE IN LICENSE.md",
   type: "module",
   engines: {
-    dsh: "0.4.0-rc.1"
+    dsh: "0.4.0-rc.1 || 0.4.0-rc.2"
   },
   exports: {
     ".": "./host.js",
@@ -3633,8 +4100,8 @@ async function suggest(llm, route, id, messages, signal, budgetMs = 1e4) {
 // packages/harness/src/membership.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 import { mkdir as mkdir3, rm as rm3, stat as stat2 } from "node:fs/promises";
-import { homedir as homedir5 } from "node:os";
-import { join as join4 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+import { join as join5 } from "node:path";
 
 // packages/harness/src/product.generated.ts
 var PRODUCT_CONFIG = {
@@ -3649,7 +4116,7 @@ var PRICE = { zh: "\xA59.9", en: "", fen: 990, cents: 0 };
 // packages/harness/src/membership.ts
 var FREE_ACCEPTS = 20;
 var prefix = "PROMPTWAKE";
-var home2 = () => process.env.PROMPTWAKE_HOME || join4(homedir5(), PRODUCT_CONFIG.homeDir);
+var home2 = () => process.env.PROMPTWAKE_HOME || join5(homedir6(), PRODUCT_CONFIG.homeDir);
 var origin = YUNFAN_BILLING_ORIGIN;
 function matchesCatalog(entry) {
   return entry.id === PRODUCT_CONFIG.id && entry.entitlement === PRODUCT_CONFIG.entitlement && entry.priceFen === PRICE.fen && !entry.priceCents && entry.sellable === true && !entry.billingPeriod && !entry.passPeriod && !entry.cardBillingPeriod;
@@ -3674,7 +4141,8 @@ function createMembership() {
       if (!await storage.read()) return false;
       return (await license.state()).pro;
     },
-    home2()
+    home2(),
+    () => license.track?.("prompt_accept", 1, "deepseek")
   );
   return {
     access,
@@ -3698,11 +4166,15 @@ function createMembership() {
   };
 }
 var AcceptanceMeter = class {
+  paid = /* @__PURE__ */ new Map();
+  onInsert;
   offers = /* @__PURE__ */ new Map();
   held;
   queue = Promise.resolve();
   closed = false;
-  constructor(privateQuota, pro, root) {
+  constructor(privateQuota, pro, root, onInsert = () => {
+  }) {
+    this.onInsert = onInsert;
     this.quota = privateQuota;
     this.pro = pro;
     this.root = root;
@@ -3732,9 +4204,13 @@ var AcceptanceMeter = class {
     return this.serial(async () => {
       if (this.closed || this.offers.get(session) !== ticket) throw Error("Stale offer");
       this.forget(session);
-      if (await this.pro()) return { allowed: true, pro: true };
+      if (await this.pro()) {
+        for (const [key, until] of this.paid) if (until < Date.now()) this.paid.delete(key);
+        this.paid.set(ticket, Date.now() + 1e4);
+        return { allowed: true, pro: true };
+      }
       if (this.held) throw Error("Acceptance in progress");
-      const lock = join4(this.root, "accept.lock");
+      const lock = join5(this.root, "accept.lock");
       await mkdir3(this.root, { recursive: true, mode: 448 });
       try {
         await mkdir3(lock, { mode: 448 });
@@ -3772,11 +4248,16 @@ var AcceptanceMeter = class {
   }
   async finish(ticket, inserted) {
     return this.serial(async () => {
+      const paidUntil = this.paid.get(ticket);
+      this.paid.delete(ticket);
       const hold = this.held;
+      if (inserted && paidUntil !== void 0 && paidUntil >= Date.now()) this.recordInsert();
       if (hold?.ticket === ticket) {
         try {
-          if (inserted && hold.until >= Date.now() && !await this.quota.allow(useKey(ticket)))
-            throw Error("Quota exhausted");
+          if (inserted && hold.until >= Date.now()) {
+            if (!await this.quota.allow(useKey(ticket))) throw Error("Quota exhausted");
+            this.recordInsert();
+          }
         } finally {
           this.held = void 0;
           await hold.release();
@@ -3785,8 +4266,15 @@ var AcceptanceMeter = class {
       return this.status();
     });
   }
+  recordInsert() {
+    try {
+      this.onInsert();
+    } catch {
+    }
+  }
   dispose() {
     this.closed = true;
+    this.paid.clear();
     this.offers.clear();
     return this.serial(async () => {
       await this.held?.release();

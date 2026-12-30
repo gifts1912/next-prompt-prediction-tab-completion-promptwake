@@ -263,6 +263,9 @@ function sanitizePromoItems(raw) {
   }
   return items;
 }
+function promoIcon(item) {
+  return item.imageRatio === "1:1" && item.image && DATA_IMAGE.test(item.image) ? item.image : void 0;
+}
 var PROMO_TOOLS_PLACEMENT = "tools_menu";
 function withVariant(item, variant, placement) {
   const arm = variant ? item.experiment?.variants?.find((v) => v.id === variant) : void 0;
@@ -326,14 +329,74 @@ function attributedUrl(item) {
   }
 }
 
+// ../../packages/kit-core/dist/pii.js
+var GAP = "\\s?(?:\u53F7\u7801|\u53F7|No\\.?|Number)?\\s*[:(\\[]?\\s*";
+var label = (words, value) => new RegExp(`(?<=(?:${words})${GAP})${value}`, "gi");
+var SEP = "[-\\s./\xB7_]{0,2}";
+var PLACE = "(?:(?!\u8D1F\u8D23|\u4F4D\u4E8E|\u53C2\u4E0E|\u7BA1\u7406|\u7B79\u5907|\u8FD0\u8425|\u5B8C\u6210)[\\u4E00-\\u9FFF]){2,20}";
+var ROOM = "(?:\\s?[\\u4E00-\\u9FFF]{2,8}(?=\\s?[\\dA-Za-z]{1,4}\\s?(?:\u5EA7|\u680B|\u5E62|\u53F7\u697C)))?(?:\\s?[\\dA-Za-z\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341-]{1,6}\\s?(?:\u53F7\u697C|\u697C|\u5C42|\u5355\u5143|\u5E62|\u680B|\u5EA7|\u5BA4|\u53F7)?){0,4}";
+var RULES = [
+  ["\u8EAB\u4EFD\u8BC1", /(?<![0-9A-Za-z])[1-9]\d{5}[ -]?(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[ -]?\d{3}[\dXx](?![0-9A-Za-z])/g],
+  ["\u8EAB\u4EFD\u8BC1", label("\u8EAB\u4EFD\u8BC1\u4EF6?|\u516C\u6C11\u8EAB\u4EFD|\u8BC1\u4EF6|ID ?Card", "[1-9]\\d{14}(?:\\d{2}[\\dXx])?(?![0-9A-Za-z])")],
+  ["\u62A4\u7167", label("\u62A4\u7167|\u901A\u884C\u8BC1|Passport", "[A-Z]{1,2}\\d{7,8}(?![0-9A-Za-z])")],
+  ["\u8EAB\u4EFD\u8BC1", label("\u519B\u5B98\u8BC1|\u58EB\u5175\u8BC1|\u8B66\u5B98\u8BC1", "[\\u4E00-\\u9FFF]{0,3}\u5B57?\u7B2C?\\d{6,10}\u53F7?(?!\\d)")],
+  ["\u8D26\u53F7", label("\u8D26\u53F7|\u5E10\u53F7|\u8D26\u6237|\u5E10\u6237|\u5361\u53F7|\u94F6\u884C\u5361|Account", "\\d(?:[ -]?\\d){9,24}(?!\\d)")],
+  ["\u8D26\u53F7", /(?<![\d.])(?:62|4\d|5[1-5])\d{2}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3})?(?!\d)/g],
+  ["\u90AE\u7BB1", /[A-Za-z0-9._%+-]+\s?(?:@|\(at\)|\[at\]) ?(?:\n ?)?[A-Za-z0-9-]+(?: ?(?:[.\u3002]|\(dot\)|\[dot\]) ?[A-Za-z0-9-]+)*(?:[.\u3002]| ?(?:\(dot\)|\[dot\]) ?)[A-Za-z]{2,}/gi],
+  ["\u90AE\u7BB1", /[A-Za-z0-9._%+-]+ at [A-Za-z0-9-]+(?: dot [A-Za-z0-9-]+)* dot (?:com|net|org|edu|gov|cn|io|me|co|info|hk|tw|uk|de|jp|sg)(?![A-Za-z])/gi],
+  ["\u90AE\u7BB1", label("\u90AE\u7BB1|\u90AE\u4EF6|E-?mail", "[A-Za-z0-9._%+-]+(?: [A-Za-z0-9._%+-]+)* ?@ ?[A-Za-z0-9-]+(?: ?\\. ?[A-Za-z0-9-]+)+")],
+  ["\u624B\u673A", new RegExp(`(?<![\\d.])(?:\\(?\\+?(?:00)?86\\)?${SEP})?1[3-9]\\d(?:${SEP}\\d{4}${SEP}\\d{4}|${SEP}\\d{3}${SEP}\\d{5}|(?:[-\\s./_]\\d{2}){4})(?!\\d|\\.\\d)`, "g")],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z]|[0-9A-Za-z][-_/]|\d,)\(?0\d{2,3}\)?[-\s]?\d{3,4}[-\s]?\d{4}(?:\s*(?:转|分机|ext\.?|-)\s*\d{1,6})?(?!\d)/gi],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z])\([2-9]\d{2}\)[ -]?\d{3}[ -.]\d{4}(?!\d)/g],
+  ["\u7535\u8BDD", /(?<![0-9A-Za-z+:.])\+\(?[1-9][\d\s().-]{6,16}\d(?!\d)/g],
+  ["\u5FAE\u4FE1", label("\u5FAE\u4FE1|WeChat|VX", "(?=[A-Za-z0-9_-]*[0-9_])[A-Za-z][A-Za-z0-9_-]{5,19}(?![A-Za-z0-9_-])")],
+  ["\u5FAE\u4FE1", /(?<=(?:微\s?信\s?号?|WeChat|VX|(?<![A-Za-z])wx)\s*[:(]\s*)[A-Za-z0-9_-]{5,20}(?![A-Za-z0-9_-])/gi],
+  ["QQ", label("(?<![A-Za-z])QQ", "[1-9]\\d{4,11}(?!\\d)")],
+  ["\u4F4F\u5740", /(?<=(?:家庭住址|现住址|现居住地|居住地址|通讯地址|联系地址|收件地址|住址|(?<![\u4E00-\u9FFF])地址|(?<![A-Za-z] ?)Address)\s*:\s*)(?!https?:|www\.|[^|;\n]*@)[^|;\n]{4,60}?(?=\s*(?:[|;\n]|\s{2,}|$|(?:电话|手机|邮箱|邮编|E-?mail|Phone|Tel)))/gi],
+  ["\u4F4F\u5740", new RegExp(`${PLACE}(?:\u8DEF|\u8857|\u9053|\u5DF7|\u5F04|\u80E1\u540C|\u5C0F\u533A|\u82D1|\u82B1\u56ED|\u6751|\u5BB6\u56ED|\u516C\u5BD3|\u65B0\u6751)\\s?\\d{1,5}\\s?(?:\u53F7\u697C|\u53F7|\u5F04|\u5E62|\u680B)(?!\u95E8?\u5E97|\u4ED3|\u7EBF|\u673A|\u697C\u5C42|\u9879\u76EE)${ROOM}`, "g")],
+  ["\u4F4F\u5740", /(?<![0-9A-Za-z])\d{1,5} (?:[NSEW]\.? )?[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,2} (?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct)\b\.?(?:,? (?:Apt|Suite|Unit|#)\.? ?\w{1,6})?(?:, [A-Z][A-Za-z ]{1,25}, [A-Z]{2} \d{5})?/g],
+  ["\u4F4F\u5740", /(?<![A-Za-z])P\.? ?O\.? Box \d{1,6}/gi]
+];
+
+// ../../packages/kit-core/dist/ai-label.js
+var TOOL = "(?:AIGC|AI|\u4EBA\u5DE5\u667A\u80FD|\u5927\u8BED\u8A00\u6A21\u578B|\u5927\u6A21\u578B|\u751F\u6210\u5F0F|\u667A\u80FD\u52A9\u624B|DeepSeek|Chat ?GPT|GPT|\u8C46\u5305|Kimi|\u901A\u4E49\u5343\u95EE|\u901A\u4E49|\u5343\u95EE|Qwen|\u6587\u5FC3\u4E00\u8A00|\u6587\u5C0F\u8A00|\u5143\u5B9D|\u6DF7\u5143|\u667A\u8C31\u6E05\u8A00|ChatGLM|Claude|Gemini|Copilot|\u8BAF\u98DE\u661F\u706B|\u661F\u706B|\u5373\u68A6|\u53EF\u7075|Midjourney|Stable ?Diffusion|Grok|MiniMax|\u6D77\u87BA)";
+var MAKE = "(?:\u751F\u6210|\u5408\u6210|\u8F85\u52A9|\u534F\u52A9|\u521B\u4F5C|\u64B0\u5199|\u5199\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9)";
+var THING = "(?:\u6587|\u8BBA\u6587|\u6587\u7AE0|\u5185\u5BB9|\u7BC7|\u56FE|\u6BB5|\u62A5\u544A|\u7A3F\u4EF6|\u7A3F|\u4F5C\u54C1|\u89C6\u9891|\u97F3\u9891|\u56FE\u7247|\u56FE\u50CF|\u63D2\u56FE|\u914D\u56FE|\u5C01\u9762|\u6587\u5B57|\u6587\u6848|\u6458\u8981|\u8BD1\u6587)";
+var SELF = `(?:[\u672C\u8BE5\u6B64]${THING}|(?:\u4EE5\u4E0A|\u4EE5\u4E0B|\u4E0A\u8FF0|\u4E0B\u8FF0|\u6587\u4E2D|\u90E8\u5206|\u5168\u90E8)${THING}|(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u89C6\u9891|\u97F3\u9891|\u914D\u56FE|\u63D2\u56FE|\u5C01\u9762|\u6587\u6848))`;
+var NOT_NOUN = "(?!\u7684)";
+var LABELS = [
+  // 本文由 AI 辅助生成、部分内容由 DeepSeek 润色、该图片由人工智能合成
+  `${SELF}(?:\u4E2D|\u91CC)?(?:\u5747|\u90FD|\u5168\u90E8|\u90E8\u5206|\u4E3B\u8981|\u7CFB|\u662F|\u4E3A)*(?:\u7531|\u7ECF)[^\u3002\uFF01\uFF1F\\n]{0,12}?${TOOL}[^\u3002\uFF01\uFF1F\\n]{0,10}?${MAKE}${NOT_NOUN}`,
+  // 本论文使用 ChatGPT 进行了语言润色、本文借助豆包翻译
+  `\u672C(?:\u6587|\u8BBA\u6587|\u62A5\u544A|\u7A3F)(?:\u5728[^\u3002\uFF01\uFF1F\\n]{0,12})?(?:\u4F7F\u7528|\u501F\u52A9|\u5229\u7528|\u91C7\u7528|\u901A\u8FC7)\u4E86?[^\u3002\uFF01\uFF1F\\n]{0,8}?${TOOL}[^\u3002\uFF01\uFF1F\\n]{0,14}?(?:\u8F85\u52A9|\u534F\u52A9|\u6DA6\u8272|\u6539\u5199|\u7FFB\u8BD1|\u6821\u5BF9|\u64B0\u5199|\u5199\u4F5C)${NOT_NOUN}`,
+  // 作者在写作过程中使用了 DeepSeek；声明：撰写时借助了生成式人工智能
+  `(?:\u4F5C\u8005|\u672C\u4EBA|\u7B14\u8005|\u6211\u4EEC|\u6211|\u672C\u6587|\u672C\u8BBA\u6587|\u58F0\u660E[\uFF1A:\uFF0C,]?)[^\u3002\uFF01\uFF1F\\n]{0,16}?(?:\u5199\u4F5C|\u64B0\u5199|\u884C\u6587|\u6210\u6587|\u5199\u7A3F|\u8BBA\u6587\u51C6\u5907)[^\u3002\uFF01\uFF1F\\n]{0,10}?(?:\u4F7F\u7528|\u501F\u52A9|\u5229\u7528|\u91C7\u7528)[^\u3002\uFF01\uFF1F\\n]{0,16}?${TOOL}`,
+  // 句首或整句：由豆包 AI 生成
+  `(?<=^|[\u3002\uFF01\uFF1F\uFF1B;\\n\uFF08(\u3010\\[])\\s*[\u7531\u7ECF][^\u3002\uFF01\uFF1F\uFF0C,\\n]{0,6}?${TOOL}[^\u3002\uFF01\uFF1F\uFF0C,\\n]{0,8}?${MAKE}(?=\\s*(?:$|[\u3002\uFF01\uFF1F\uFF1B;\uFF0C,\\n\uFF09)\u3011\\]]))`,
+  // 括号里：（AI生成）【内容由 AI 生成】
+  `[\uFF08(\u3010\\[]\\s*(?:[^\uFF08()\uFF09\u3010\u3011\\[\\]\\n]{0,8}[\u7531\u7ECF])?\\s*${TOOL}\\s*(?:\u5DE5\u5177|\u6A21\u578B)?(?:\u8F85\u52A9|\u534F\u52A9)?(?:\u751F\u6210|\u5408\u6210|\u521B\u4F5C|\u5236\u4F5C|\u7ED8\u5236|\u5199\u4F5C|\u6DA6\u8272|\u7FFB\u8BD1)(?:\u5408\u6210)?(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u4F5C\u54C1)?[^\uFF08()\uFF09\u3010\u3011\\[\\]\\n]{0,10}[\uFF09)\u3011\\]]`,
+  // 整段只有标识：AI生成；人工智能生成合成内容，仅供参考
+  `^[\\s*_>#]*${TOOL}\\s*(?:\u8F85\u52A9|\u534F\u52A9)?(?:\u751F\u6210|\u5408\u6210|\u521B\u4F5C|\u5236\u4F5C)(?:\u5408\u6210)?(?:\u5185\u5BB9|\u56FE\u7247|\u56FE\u50CF|\u89C6\u9891|\u97F3\u9891|\u4F5C\u54C1)?(?:[\uFF0C,\u3001\\s]*(?:\u4EC5\u4F9B\u53C2\u8003|\u8BF7\u6CE8\u610F\u7504\u522B|\u8BF7\u4ED4\u7EC6\u7504\u522B|\u6CE8\u610F\u7504\u522B|\u8BF7\u8C28\u614E\u53C2\u8003))?[\\s*_\u3002.\uFF01!]*$`,
+  // 一段写完的声明：人工智能使用声明：……
+  `^[\\s*_>#\u3010\\[]*[^\u3002\uFF01\uFF1F\uFF1A:\\n]{0,12}?${TOOL}[^\u3002\uFF01\uFF1F\uFF1A:\\n]{0,10}?(?:\u4F7F\u7528\u58F0\u660E|\u4F7F\u7528\u8BF4\u660E|\u4F7F\u7528\u60C5\u51B5\u8BF4\u660E|\u4F7F\u7528\u62AB\u9732|\u8F85\u52A9\u58F0\u660E|\u7684\u58F0\u660E|\u6807\u8BC6)[\u3011\\]*_\\s]*[\uFF1A:]`
+].map((source) => new RegExp(source, "giu"));
+var NAMES_AI = new RegExp(TOOL, "iu");
+
+// ../../packages/kit-core/dist/paper.js
+var CITATIONS = new RegExp(`${/\[\d[\d\s,，、–—~-]*\]|［\d[\d\s,，、–—~-]*］|〔\d[\d\s,，、–—~-]*〕/.source}`, "gu");
+
 // ../../packages/kit-core/dist/index.js
 var YUNFAN_BILLING_ORIGIN = "https://zhiyuanv.com";
+function isLoopbackOrigin(origin) {
+  return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(origin);
+}
 function billingFlowUrl(raw, origin, mode, legacy = false) {
   if (typeof raw !== "string")
     throw new Error("Invalid Yunfan account link.");
   const url = new URL(raw);
   const base = mode === "restore" && !legacy ? "login" : "checkout";
-  if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password || url.search || url.hash || !new RegExp(`^/billing/${base}/[0-9a-f]{32}$`).test(url.pathname)) {
+  const local = isLoopbackOrigin(origin);
+  if (url.protocol !== "https:" || !local && url.origin !== origin || url.username || url.password || url.search || url.hash || !new RegExp(`^/billing/${base}/[0-9a-f]{32}$`).test(url.pathname)) {
     throw new Error("Invalid Yunfan account link.");
   }
   return url.href;
@@ -343,16 +406,84 @@ var DAY_MS = 24 * 60 * 60 * 1e3;
 // ../../packages/kit-web/dist/feedback.js
 var MAX_IMAGE_BYTES = 512 * 1024;
 
+// ../../packages/kit-web/dist/notehandoff.js
+var ZHIYUAN_SITE_APP = "zhiyuanv";
+var NOTE_HANDOFF_APP = "noterecall";
+var ZHIYUAN_SITE_PARTS = [
+  ["rect", { x: "16", y: "16", width: "480", height: "480", rx: "114", fill: "#172554" }],
+  ["path", { fill: "#1e3a8a", "fill-opacity": "0.6", d: "M130 16H382A114 114 0 0 1 496 130V232Q256 304 16 252V130A114 114 0 0 1 130 16Z" }],
+  ["path", { fill: "#fff", d: "M244 96C249 96 254 100 256 107C266 178 264 256 252 332C251 338 246 342 240 342L130 350C122 351 117 343 120 336C160 254 202 172 236 102C238 98 241 96 244 96Z" }],
+  ["path", { fill: "#93c5fd", "fill-opacity": "0.38", d: "M244 96C249 96 254 100 256 107C266 178 264 256 252 332C251 338 246 342 240 342L210 344C228 262 239 178 244 96Z" }],
+  ["path", { fill: "#22d3ee", d: "M284 156C288 154 293 155 297 158C350 198 386 260 394 328C395 336 389 342 381 342H274C267 342 262 336 264 329C278 274 284 216 280 164C280 160 281 157 284 156Z" }],
+  ["path", { fill: "#38bdf8", d: "M110 388C176 368 294 378 404 358C409 357 413 363 409 367C374 406 308 422 226 418C172 415 134 404 109 395C104 393 105 389 110 388Z" }],
+  ["path", { fill: "#fbbf24", d: "M366 94C368 112 374 118 392 120C374 122 368 128 366 146C364 128 358 122 340 120C358 118 364 112 366 94Z" }]
+];
+var NOTE_HANDOFF_PARTS = [
+  ["#111c3d", "M512 100C706 100 794 100 859 165C924 230 924 318 924 512C924 706 924 794 859 859C794 924 706 924 512 924C318 924 230 924 165 859C100 794 100 706 100 512C100 318 100 230 165 165C230 100 318 100 512 100Z"],
+  ["#fff", "M272 272C356 272 428 292 485 326Q493 331 493 340V746C493 755 483 760 476 755C420 721 350 704 272 704A44 44 0 0 1 228 660V316A44 44 0 0 1 272 272Z"],
+  ["#38bdf8", "M539 326C596 292 668 272 752 272A44 44 0 0 1 796 316V426A40 40 0 0 1 756 466C678 466 608 483 551 517C542 522 531 516 531 506V340Q531 331 539 326Z"],
+  ["#2563eb", "M539 556C596 522 668 502 752 502A44 44 0 0 1 796 546V660A44 44 0 0 1 752 704C674 704 604 721 548 755C541 760 531 755 531 746V570Q531 561 539 556Z"]
+];
+var line = (stroke, d) => ["path", { d, fill: "none", stroke, "stroke-width": "22", "stroke-linecap": "round" }];
+var pill = (fill, y) => ["rect", { x: "344", y, width: "104", height: "64", rx: "32", fill }];
+var INKMAP_PARTS = [
+  ["rect", { x: "16", y: "16", width: "480", height: "480", fill: "#1d4ed8" }],
+  line("#38bdf8", "M244 256C304 256 298 134 356 134"),
+  line("#34d399", "M244 256H352"),
+  line("#fbbf24", "M244 256C304 256 298 378 356 378"),
+  ["rect", { x: "64", y: "182", width: "194", height: "148", rx: "30", fill: "#fff" }],
+  ["path", { fill: "#1e3a8a", d: "M89 296V216H105L128.7 253L152 216H168V296H151V248L128.7 278L106 248V296ZM197 216H214V256H233L205.5 298L178 256H197Z" }],
+  pill("#38bdf8", "102"),
+  pill("#34d399", "224"),
+  pill("#fbbf24", "346")
+];
+function drawIcon(className, viewBox, parts) {
+  const make = (tag, attributes) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes))
+      node.setAttribute(name, value);
+    return node;
+  };
+  const svg = make("svg", { class: className, viewBox, width: "40", height: "40", "aria-hidden": "true" });
+  svg.append(...parts.map(([tag, attributes]) => make(tag, attributes)));
+  return svg;
+}
+function builtInIcon({ app, title }) {
+  if (app === ZHIYUAN_SITE_APP)
+    return drawIcon("bundle-card-icon", "16 16 480 480", ZHIYUAN_SITE_PARTS);
+  if (app === NOTE_HANDOFF_APP)
+    return drawIcon("bundle-card-icon", "100 100 824 824", NOTE_HANDOFF_PARTS.map(([fill, d]) => ["path", { fill, d }]));
+  if (app === "inkmap")
+    return drawIcon("bundle-card-icon", "16 16 480 480", INKMAP_PARTS);
+  const tile = document.createElement("span");
+  tile.className = "bundle-card-icon bundle-card-letter";
+  tile.setAttribute("aria-hidden", "true");
+  tile.textContent = [...title.trim()][0]?.toUpperCase() ?? "";
+  return tile;
+}
+function productIcon(product) {
+  const src = promoIcon(product);
+  if (!src)
+    return builtInIcon(product);
+  const img = document.createElement("img");
+  img.className = "bundle-card-icon";
+  img.alt = "";
+  img.width = img.height = 40;
+  img.addEventListener("error", () => img.replaceWith(builtInIcon(product)), { once: true });
+  img.src = src;
+  return img;
+}
+
 // ../../packages/kit-web/dist/promo.js
-var LABELS = {
-  zh: { sponsored: "\u63A8\u5E7F", cta: "\u4E86\u89E3\u4E00\u4E0B", close: "\u5173\u95ED", more: "\u66F4\u591A", dismissApp: "\u4E0D\u518D\u63A8\u8350\u8FD9\u4E2A\u4EA7\u54C1" },
-  en: { sponsored: "Promoted", cta: "Take a look", close: "Close", more: "More", dismissApp: "Don't recommend this product" }
+var LABELS2 = {
+  zh: { sponsored: "\u63A8\u5E7F", close: "\u5173\u95ED", more: "\u66F4\u591A", dismissApp: "\u4E0D\u518D\u63A8\u8350\u8FD9\u4E2A\u4EA7\u54C1" },
+  en: { sponsored: "Promoted", close: "Close", more: "More", dismissApp: "Don't recommend this product" }
 };
 var pageLocale = () => /^zh/i.test(document.documentElement.lang || navigator.language || "") ? "zh" : "en";
 function promoLabels(locale = pageLocale()) {
-  return { ...LABELS[locale] };
+  return { ...LABELS2[locale] };
 }
-var dismissAppLabel = () => LABELS[pageLocale()].dismissApp;
+var dismissAppLabel = () => LABELS2[pageLocale()].dismissApp;
 function el(tag, className, text2) {
   const node = document.createElement(tag);
   node.className = className;
@@ -360,16 +491,9 @@ function el(tag, className, text2) {
     node.textContent = text2;
   return node;
 }
-function promoTemplate(item, form) {
-  if (form === "inline")
-    return "row";
-  const wanted = item.template ?? (item.image ? "banner" : "card");
-  return wanted === "banner" && !item.image ? "card" : wanted === "row" ? "card" : wanted;
-}
 function showPromo(parent, view) {
   const { item, labels } = view;
-  const template = promoTemplate(item, view.form);
-  const root = el("aside", `yf-promo yf-promo-${view.form} yf-promo-${template}`);
+  const root = el("aside", `yf-promo yf-promo-${view.form}`);
   root.setAttribute("role", "complementary");
   root.setAttribute("aria-label", labels.sponsored);
   let gone = false;
@@ -381,28 +505,11 @@ function showPromo(parent, view) {
     document.removeEventListener("pointerdown", outside, true);
     root.remove();
   };
-  if (template === "banner" && item.image) {
-    const media = el("div", "yf-promo-media");
-    if (item.imageRatio && /^[1-9]\d?:[1-9]\d?$/.test(item.imageRatio))
-      media.style.setProperty("--yf-promo-ratio", item.imageRatio.replace(":", " / "));
-    const img = el("img", "yf-promo-image");
-    img.alt = "";
-    img.src = item.image;
-    img.addEventListener("error", () => media.remove());
-    media.append(img);
-    root.append(media);
-  }
-  const body = el("div", "yf-promo-body");
-  const head = el("div", "yf-promo-head");
-  const title = el("strong", "yf-promo-title", item.title);
-  const text2 = el("p", "yf-promo-text", item.body);
-  title.title = item.title;
-  text2.title = item.body;
-  head.append(el("span", "yf-promo-tag", labels.sponsored), title);
-  body.append(head, text2);
-  const actions = el("div", "yf-promo-actions");
-  const go = el("button", "yf-promo-cta", item.cta || labels.cta);
+  const go = el("button", "yf-promo-open");
   go.type = "button";
+  go.setAttribute("aria-label", item.title);
+  go.title = `${item.title}
+${item.body}`;
   go.addEventListener("click", () => {
     view.onEvent("clicked");
     view.open(attributedUrl(item));
@@ -417,8 +524,8 @@ function showPromo(parent, view) {
   const menu = el("div", "yf-promo-menu");
   menu.setAttribute("role", "menu");
   menu.hidden = true;
-  const entry = (label, choose) => {
-    const button = el("button", "yf-promo-menu-item", label);
+  const entry = (label2, choose) => {
+    const button = el("button", "yf-promo-menu-item", label2);
     button.type = "button";
     button.setAttribute("role", "menuitem");
     button.addEventListener("click", () => {
@@ -435,10 +542,6 @@ function showPromo(parent, view) {
     menuOpen = open;
     menu.hidden = !open;
     more.setAttribute("aria-expanded", String(open));
-    if (open) {
-      const room = actions.clientWidth - menu.offsetWidth;
-      menu.style.left = `${Math.max(0, Math.min(more.offsetLeft, room))}px`;
-    }
     if (open)
       menu.querySelector("button")?.focus();
     else if (focus)
@@ -456,8 +559,6 @@ function showPromo(parent, view) {
       setMenu(false);
   }
   document.addEventListener("pointerdown", outside, true);
-  actions.append(go, more, menu);
-  body.append(actions);
   const close = el("button", "yf-promo-close", "\xD7");
   close.type = "button";
   close.title = labels.close;
@@ -466,7 +567,11 @@ function showPromo(parent, view) {
     view.onEvent("dismissed");
     remove();
   });
-  root.append(body, close);
+  const corner = el("div", "yf-promo-corner");
+  corner.append(el("span", "yf-promo-tag", labels.sponsored), more, close, menu);
+  const body = el("div", "yf-promo-body");
+  body.append(corner, el("strong", "yf-promo-title", item.title), el("p", "yf-promo-text", item.body));
+  root.append(go, productIcon(item), body);
   parent.append(root);
   view.onEvent("shown");
   return remove;
@@ -557,159 +662,7 @@ function Related({ zh: zh2 }) {
 }
 
 // ../../packages/kit-web/promo.css
-var promo_default = `/* A cross-promotion recommendation (web/src/promo.ts). It sits in the page's flow and never covers the content.
-   Colours come from --yf-promo-* variables so a plugin can match its own theme. */
-.yf-promo {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  margin: 12px 0 0;
-  padding: 12px 36px 12px 14px;
-  border: 1px solid var(--yf-promo-border, rgba(127, 127, 127, 0.35));
-  border-radius: 10px;
-  background: var(--yf-promo-bg, rgba(127, 127, 127, 0.08));
-  color: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.yf-promo-popup { padding: 16px 40px 16px 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }
-
-/* banner: a picture on top, shown whole in the room its own ratio reserves. */
-.yf-promo-banner { flex-direction: column; gap: 10px; padding: 0 0 14px; overflow: hidden; }
-.yf-promo-media { width: 100%; aspect-ratio: var(--yf-promo-ratio, 16 / 9); background: var(--yf-promo-media-bg, rgba(127, 127, 127, 0.12)); }
-.yf-promo-image { display: block; width: 100%; height: 100%; object-fit: contain; }
-.yf-promo-banner .yf-promo-body { width: 100%; box-sizing: border-box; padding: 0 40px 0 16px; }
-
-.yf-promo-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.yf-promo-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-.yf-promo-tag {
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  font-size: 11px;
-  opacity: 0.65;
-}
-.yf-promo-title { font-size: 14px; min-width: 0; }
-.yf-promo-text { margin: 4px 0 0; opacity: 0.85; }
-/* A card is a note in a corner, whatever the backend wrote: the longest title takes two lines and the longest text
-   four, the rest is cut with an ellipsis (the whole text is in the element's tooltip). */
-.yf-promo-popup .yf-promo-title, .yf-promo-popup .yf-promo-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.yf-promo-popup .yf-promo-title { -webkit-line-clamp: 2; }
-.yf-promo-popup .yf-promo-text { -webkit-line-clamp: 4; }
-/* The picture's room is capped (not the picture inside it, which left an empty band under it), wherever the card sits. */
-.yf-promo-popup .yf-promo-media { max-height: 150px; }
-/* A narrow or short panel (an editor's side panel, DeepSeek Harness): a smaller card with no picture and two lines of
-   text, so it takes as little of the page as a note can, whether it floats in a corner or sits in the page's flow. */
-@media (max-width: 640px), (max-height: 520px) {
-  .yf-promo-popup { padding: 12px 36px 12px 14px; }
-  .yf-promo-popup .yf-promo-media { display: none; }
-  .yf-promo-popup.yf-promo-banner { gap: 0; }
-  .yf-promo-popup.yf-promo-banner .yf-promo-body { padding: 0; }
-  .yf-promo-popup.yf-promo-banner .yf-promo-close { background: none; }
-  .yf-promo-popup .yf-promo-text { -webkit-line-clamp: 2; }
-  .yf-promo-popup .yf-promo-actions { margin-top: 8px; }
-}
-.yf-promo-actions { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
-
-/* row: one line of text and the button, taking its own room. */
-.yf-promo-row .yf-promo-text { display: inline; margin: 0; }
-.yf-promo-row .yf-promo-actions { margin-top: 6px; }
-
-.yf-promo-cta {
-  padding: 5px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--yf-promo-accent, #2563eb);
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.yf-promo-more, .yf-promo-close {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  opacity: 0.6;
-}
-.yf-promo-more { min-height: 24px; padding: 2px 8px; border-radius: 6px; font-size: 16px; line-height: 1; letter-spacing: 1px; }
-.yf-promo-close { position: absolute; top: 5px; right: 7px; min-width: 24px; min-height: 24px; padding: 2px 6px; font-size: 18px; line-height: 1; }
-.yf-promo-banner .yf-promo-close { background: var(--yf-promo-bg, rgba(127, 127, 127, 0.2)); border-radius: 6px; }
-.yf-promo-more:hover, .yf-promo-close:hover, .yf-promo-more[aria-expanded="true"] { opacity: 1; }
-.yf-promo-more:hover, .yf-promo-more[aria-expanded="true"] { background: rgba(127, 127, 127, 0.18); }
-
-/* The choices that silence more than this card, kept apart from the main button. */
-.yf-promo-menu {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: max-content;
-  min-width: 190px;
-  max-width: min(280px, calc(100vw - 48px));
-  padding: 4px;
-  border: 1px solid var(--yf-promo-border, rgba(127, 127, 127, 0.35));
-  border-radius: 8px;
-  background: var(--yf-promo-menu-bg, var(--yf-promo-bg, Canvas));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-}
-.yf-promo-menu[hidden] { display: none; }
-.yf-promo-menu-item {
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.yf-promo-menu-item:hover, .yf-promo-menu-item:focus-visible { background: rgba(127, 127, 127, 0.18); outline: none; }
-.yf-promo-cta:focus-visible, .yf-promo-more:focus-visible, .yf-promo-close:focus-visible { outline: 2px solid var(--yf-promo-accent, #2563eb); outline-offset: 2px; }
-
-/* The "more tools" entries in the account panel (src/more-tools.ts). */
-:is(#account-panel, .yf-tools-panel) .account-tools { padding: 8px 10px 10px; border-top: 1px solid var(--ui-border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-:is(#account-panel, .yf-tools-panel) .account-tools p { margin: 0 8px 2px; font-size: 11px; color: var(--ui-muted); }
-:is(#account-panel, .yf-tools-panel) .account-tools button { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 2px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; }
-:is(#account-panel, .yf-tools-panel) .account-tools button:hover, :is(#account-panel, .yf-tools-panel) .account-tools button:focus-visible { background: var(--ui-hover); }
-:is(#account-panel, .yf-tools-panel) .account-tools strong { font-size: 12.5px; font-weight: 600; }
-:is(#account-panel, .yf-tools-panel) .account-tools span { font-size: 11.5px; line-height: 1.45; color: var(--ui-muted); }
-#account-panel:has(.phone-sign-in, .wechat-pay) > .account-tools { display: none; }
-
-/* A slot that keeps its card in view: put \`class="yf-promo-dock"\` on the element a page gives to \`createPromoMoments\`
-   when that element sits at the end of a long page. The card then stays at the bottom of the window wherever the page
-   is scrolled, on a solid background, so a recommendation that is counted as shown was in fact on screen. A slot near
-   the top of a page needs none of this. */
-.yf-promo-dock { position: sticky; bottom: 12px; z-index: 5; margin-left: auto; max-width: min(420px, calc(100% - 16px)); color: var(--ui-text, CanvasText);
-  --yf-promo-border: var(--ui-border-strong, rgba(127, 127, 127, 0.5)); --yf-promo-bg: var(--ui-solid, Canvas); --yf-promo-accent: var(--ui-primary, #2563eb); }
-.yf-promo-dock:empty { display: none; }
-.yf-promo-dock:has(.yf-promo-inline) { max-width: none; }
-.yf-promo-dock .yf-promo { margin: 0; }
-/* While the account panel or the paywall is open the card waits out of sight instead of showing half of itself. */
-body:has(#account-panel:not([hidden])) .yf-promo-dock, body:has(#upgrade:not([hidden])) .yf-promo-dock { visibility: hidden; }
-/* A narrow or short panel (an editor's side panel, DeepSeek Harness): the docked card is narrower too. */
-@media (max-width: 640px), (max-height: 520px) {
-  .yf-promo-dock { max-width: min(340px, calc(100% - 16px)); }
-}
-
-.yf-tools-toggle {
-  border: 1px solid var(--ui-border); background: var(--ui-solid); color: var(--ui-text);
-  font: inherit; border-radius: 7px; padding: 4px 10px; white-space: nowrap; cursor: pointer;
-}
-.yf-tools-toggle:hover, .yf-tools-toggle[aria-expanded="true"] { background: var(--ui-hover); }
-.yf-tools-panel {
-  position: absolute; right: 0; top: calc(100% + 7px); z-index: 41;
-  box-sizing: border-box; width: min(330px, calc(100vw - 32px)); max-height: min(420px, 68vh);
-  background: var(--ui-solid); color: var(--ui-text); overflow: auto;
-  border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: 0 8px 26px #0002;
-}
-.yf-tools-panel .account-tools { border-top: 0; }
-`;
+var promo_default = '/* A cross-promotion recommendation (src/promo.ts), the same look as `.bundle-card` in account.css: icon, title and a line\n   under it, clicked as a whole. In the corner of the card are the tag that says it is a promotion, the menu and \xD7.\n   Colours come from the page\'s own (`--ui-*`), or from --yf-promo-* variables where a plugin sets them. */\n.yf-promo {\n  --promo-accent: var(--yf-promo-accent, var(--ui-primary, #2563eb));\n  --promo-solid: var(--ui-solid, Canvas);\n  position: relative;\n  display: grid;\n  grid-template-columns: 40px minmax(0, 1fr);\n  column-gap: 12px;\n  align-items: center;\n  margin: 12px 0 0;\n  padding: 14px 10px 14px 14px;\n  border: 1px solid color-mix(in srgb, var(--promo-accent) 32%, var(--ui-border, rgba(127, 127, 127, 0.35)));\n  border-radius: 12px;\n  background: linear-gradient(135deg, color-mix(in srgb, var(--promo-accent) 13%, var(--promo-solid)), color-mix(in srgb, var(--promo-accent) 4%, var(--promo-solid))) var(--promo-solid);\n  color: inherit;\n  font-size: 13px;\n  line-height: 1.5;\n  text-align: left;\n  transition: border-color 0.12s ease;\n}\n.yf-promo:has(.yf-promo-open:hover) { border-color: var(--promo-accent); }\n.yf-promo-popup { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }\n\n/* The button that opens the product\'s page: over the whole card, with the corner above it. */\n.yf-promo-open { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }\n.yf-promo-body { min-width: 0; overflow-wrap: anywhere; }\n/* A card is a note, whatever the backend wrote: the longest title takes two lines and the longest text three, the rest is\n   cut with an ellipsis (the whole text is in the card\'s tooltip). */\n.yf-promo-title, .yf-promo-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }\n.yf-promo-title { font-size: 14px; font-weight: 700; line-height: 1.35; -webkit-line-clamp: 2; }\n.yf-promo-text { margin: 3px 0 0; padding-right: 4px; font-size: 12.5px; line-height: 1.45; opacity: 0.85; -webkit-line-clamp: 3; }\n@media (max-width: 640px), (max-height: 520px) {\n  .yf-promo { padding-top: 12px; padding-bottom: 12px; }\n}\n\n/* Floated, so the title keeps clear of it whatever the tag\'s length in this language. */\n.yf-promo-corner { position: relative; z-index: 2; float: right; display: flex; align-items: center; height: 24px; margin: -5px 0 -2px 8px; }\n.yf-promo-tag { margin-right: 4px; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; line-height: 1.5; opacity: 0.75; background: rgba(127, 127, 127, 0.18); pointer-events: none; }\n.yf-promo-more, .yf-promo-close { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; line-height: 1; cursor: pointer; opacity: 0.6; }\n.yf-promo-more { font-size: 15px; }\n.yf-promo-close { font-size: 18px; }\n.yf-promo-more:hover, .yf-promo-close:hover, .yf-promo-more[aria-expanded="true"] { opacity: 1; background: rgba(127, 127, 127, 0.18); }\n\n/* The choice that silences more than this card. */\n.yf-promo-menu {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 4px);\n  display: flex;\n  flex-direction: column;\n  width: max-content;\n  max-width: min(280px, calc(100vw - 48px));\n  padding: 4px;\n  border: 1px solid var(--yf-promo-border, rgba(127, 127, 127, 0.35));\n  border-radius: 8px;\n  background: var(--yf-promo-menu-bg, var(--promo-solid));\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);\n}\n.yf-promo-menu[hidden] { display: none; }\n.yf-promo-menu-item { padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }\n.yf-promo-menu-item:hover, .yf-promo-menu-item:focus-visible { background: rgba(127, 127, 127, 0.18); outline: none; }\n.yf-promo :is(.yf-promo-open, .yf-promo-more, .yf-promo-close):focus-visible { outline: 2px solid var(--promo-accent); outline-offset: 1px; }\n\n/* The "more tools" entries in the account panel (src/more-tools.ts). */\n#account-panel .account-tools { padding: 8px 10px 10px; border-top: 1px solid var(--ui-border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }\n#account-panel .account-tools p { margin: 0 8px 2px; font-size: 11px; color: var(--ui-muted); }\n#account-panel .bundle-card { box-sizing: border-box; width: 100%; margin: 4px 0; padding: 12px; font: inherit; text-align: left; cursor: pointer; }\n#account-panel:has(.phone-sign-in, .wechat-pay) > .account-tools { display: none; }\n\n/* A slot that keeps its card in view: put `class="yf-promo-dock"` on the element a page gives to `createPromoMoments`\n   when that element sits at the end of a long page. The card then stays at the bottom of the window wherever the page\n   is scrolled, on a solid background, so a recommendation that is counted as shown was in fact on screen. A slot near\n   the top of a page needs none of this. */\n.yf-promo-dock { position: sticky; bottom: 12px; z-index: 5; margin-left: auto; max-width: min(420px, calc(100% - 16px)); color: var(--ui-text, CanvasText);\n  --yf-promo-border: var(--ui-border-strong, rgba(127, 127, 127, 0.5)); --yf-promo-bg: var(--ui-solid, Canvas); --yf-promo-accent: var(--ui-primary, #2563eb); }\n.yf-promo-dock:empty { display: none; }\n.yf-promo-dock:has(.yf-promo-inline) { max-width: none; }\n.yf-promo-dock .yf-promo { margin: 0; }\n/* While the account panel or the paywall is open the card waits out of sight instead of showing half of itself. */\nbody:has(#account-panel:not([hidden])) .yf-promo-dock, body:has(#upgrade:not([hidden])) .yf-promo-dock { visibility: hidden; }\n/* A narrow or short panel (an editor\'s side panel, DeepSeek Harness): the docked card is narrower too. */\n@media (max-width: 640px), (max-height: 520px) {\n  .yf-promo-dock { max-width: min(340px, calc(100% - 16px)); }\n}\n\n/* The one a new user is meant to see (src/promo-welcome.ts): at the top in the middle, under the page\'s bar, a little\n   larger and with the accent as its edge. Its top is set by the script. */\n.yf-promo-welcome { position: fixed; z-index: 38; left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); color: var(--ui-text, CanvasText);\n  --yf-promo-bg: var(--ui-solid, Canvas); --yf-promo-accent: var(--ui-primary, #2563eb); }\n.yf-promo-welcome .yf-promo.yf-promo { margin: 0; border-color: var(--yf-promo-accent); box-shadow: 0 10px 36px rgba(0, 0, 0, 0.2); }\n.yf-promo-welcome .yf-promo .yf-promo-title { font-size: 15.5px; }\n.yf-promo-welcome .yf-promo .yf-promo-text { font-size: 13.5px; }\nbody:has(#account-panel:not([hidden])) .yf-promo-welcome, body:has(#upgrade:not([hidden])) .yf-promo-welcome { visibility: hidden; }\n\n.yf-tools-toggle {\n  border: 1px solid var(--ui-border); background: var(--ui-solid); color: var(--ui-text);\n  font: inherit; border-radius: 7px; padding: 4px 10px; white-space: nowrap; cursor: pointer;\n}\n.yf-tools-toggle:hover, .yf-tools-toggle[aria-expanded="true"] { background: var(--ui-hover); }\n.yf-tools-panel {\n  position: absolute; right: 0; top: calc(100% + 7px); z-index: 41;\n  box-sizing: border-box; width: min(330px, calc(100vw - 32px)); max-height: min(420px, 68vh);\n  background: var(--ui-solid); color: var(--ui-text); overflow: auto;\n  border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: 0 8px 26px #0002;\n}\n.yf-tools-panel .account-tools { border-top: 0; }\n';
 
 // packages/harness/src/predict.ts
 var secret = /(?:-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:sk-[\w-]{12,}|gh[pousr]_[\w]{12,}|AKIA[A-Z0-9]{16}|Bearer\s+\S+)|(?:password|secret|api[_-]?key|token|密码|密钥)["']?\s*[:=：]\s*\S+)/iu;
@@ -760,8 +713,8 @@ function localOffer(messages) {
     return null;
   let pendingCount = 0;
   let candidate = null;
-  for (const line of reply.split(/[。！？；;\n]|\.\s/u)) {
-    const pending = line.trim().match(
+  for (const line2 of reply.split(/[。！？；;\n]|\.\s/u)) {
+    const pending = line2.trim().match(
       /^(?:[-*]\s+)?(?:\[ \]\s*|(?:还未|尚未|还没(?:有)?|未完成|待办|待处理|未执行|待执行|remaining|pending|not yet|still need to)\s*[:：]?\s*)(.+?)\s*[.]?$/iu
     );
     if (!pending) continue;
@@ -778,7 +731,7 @@ function localOffer(messages) {
     if (at < 0 || /[\p{L}\p{N}]/u.test(request[at + task.length] ?? "")) continue;
     if (/^[a-z]/i.test(task) && /[a-z]/i.test(request[at - 1] ?? "")) continue;
     if (reply.toLowerCase().split(lower).length !== 2) continue;
-    candidate = { suggestion: request.slice(at, at + task.length), evidence: line.trim() };
+    candidate = { suggestion: request.slice(at, at + task.length), evidence: line2.trim() };
   }
   return candidate;
 }
@@ -1176,7 +1129,7 @@ var import_react4 = require("react");
 // packages/harness/package.json
 var package_default = {
   name: "dsh-next-prompt-prediction-tab-completion-promptwake",
-  version: "0.5.1",
+  version: "0.5.2",
   description: "Next Prompt & Tab Completion: see follow-up suggestions as ghost text after a DeepSeek Harness reply. Match unfinished tasks locally or use model-based input prediction. Check the source and press Tab to edit. Nothing sends automatically.",
   keywords: [
     "\u63D0\u793A\u8BCD\u9884\u6D4B",
@@ -1222,7 +1175,7 @@ var package_default = {
   license: "SEE LICENSE IN LICENSE.md",
   type: "module",
   engines: {
-    dsh: "0.4.0-rc.1"
+    dsh: "0.4.0-rc.1 || 0.4.0-rc.2"
   },
   exports: {
     ".": "./host.js",
@@ -1608,8 +1561,11 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
         dismiss();
         if (!inserted) setError(true);
       } finally {
-        if (!claim.pro) {
-          const commit = () => account("finish", { ticket, inserted });
+        const commit = () => account("finish", { ticket, inserted });
+        if (claim.pro) {
+          void commit().catch(() => {
+          });
+        } else {
           const state = await commit().catch(commit);
           invalidate();
           if (state.locked && inserted) openWall();
@@ -1696,7 +1652,7 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
       document.removeEventListener("visibilitychange", hide);
     };
   }, [enabled, visible, actions, asking]);
-  const label = zh2 ? "\u63D0\u793A\u8BCD\u8865\u5168" : "Next prompt";
+  const label2 = zh2 ? "\u63D0\u793A\u8BCD\u8865\u5168" : "Next prompt";
   const current = mode === "model" ? zh2 ? "\u667A\u80FD" : "Smart" : mode === "local" ? zh2 ? "\u672C\u5730" : "Local" : "";
   const fill = zh2 ? "\u586B\u5165\u8349\u7A3F" : "Fill draft", skip = zh2 ? "\u5FFD\u7565" : "Dismiss";
   function close(focus) {
@@ -1729,16 +1685,16 @@ function Control({ slots, useProjection, session: s, input, inputActions: action
         ref: anchor,
         type: "button",
         className: "pw-button pw-toggle",
-        title: "PromptWake \xB7 " + label,
+        title: "PromptWake \xB7 " + label2,
         "data-promptwake": "toggle",
-        "aria-label": label + (current ? " \xB7 " + current : ""),
+        "aria-label": label2 + (current ? " \xB7 " + current : ""),
         "aria-expanded": asking,
         "aria-pressed": enabled,
         "aria-haspopup": "dialog",
         onClick: () => ask((v) => !v)
       },
       icon("star"),
-      (0, import_react5.createElement)("span", { className: "pw-title" }, label),
+      (0, import_react5.createElement)("span", { className: "pw-title" }, label2),
       current && (0, import_react5.createElement)("span", null, current),
       icon("down", 12)
     ),
